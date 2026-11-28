@@ -32,6 +32,7 @@ steps = [(title, [sys.executable, "-X", "utf8", "-B", os.path.join(HERE, file)])
     ("إلغاء المعاملة عند فشل الكتابة في القاعدة (معزول)", "db_rollback_check.py"),
     ("حارس قفزة الساعة في أحداث المهام (معزول)", "db_task_clock_check.py"),
     ("لوحة الأخطاء تخفي ما لم يتكرر منذ 3 أيام (معزول)", "explain_errors_fresh_check.py"),
+    ("استعلام التحديثات يستثني تعريفات Defender (معزول)", "updates_query_check.py"),
     ("بطاقات التوصيات: Claude واحدة، النسخ الصغيرة مخفاة، عنوان D (معزول)", "advice_cards_check.py"),
     ("رصد الإقلاع غير النظيف (معزول)", "bootwatch_check.py"),
     ("لوحة الاعتمادية: 30 يومًا من السجل المحفوظ والحي (معزول)", "reliab_check.py"),

@@ -8,7 +8,9 @@ $o = [ordered]@{ ts = [int][DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 $UpdatesQuery = {
     $s = New-Object -ComObject Microsoft.Update.Session
     $q = $s.CreateUpdateSearcher().Search("IsInstalled=0 and IsHidden=0")
-    $all = @($q.Updates)
+    # Defender definitions (category "Definition Updates") ship several times a day and install themselves; their age is
+    # already scored from Get-MpComputerStatus (defender.sigAgeDays), so they are not counted as pending.
+    $all = @($q.Updates | Where-Object { @($_.Categories | ForEach-Object { $_.CategoryID }) -notcontains 'e0789628-ce08-4437-be74-2495b842f43b' })
     $req = @($all | Where-Object { $_.AutoSelectOnWebSites })
     $opt = @($all | Where-Object { -not $_.AutoSelectOnWebSites })
     @{ n = $req.Count; titles = @($req | Select-Object -First 5 | ForEach-Object { $_.Title })
