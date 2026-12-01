@@ -181,7 +181,9 @@ function Set-PythonPath([string]$Dir) {
         [IO.File]::WriteAllLines($pth, $want, (New-Object Text.UTF8Encoding($false)))
         Say ('ترتيب sys.path في المفسّر المحمي: ' + ($want -join '، '))
     }
-    $paths = @(& (Join-Path $Dir 'python.exe') -c 'import sys,json,sqlite3,ctypes;print(json.dumps(sys.path))' | ConvertFrom-Json)
+    # ForEach-Object يفكّ المصفوفة: في PowerShell 5.1 يُخرج ConvertFrom-Json مصفوفة JSON كائنًا واحدًا، فتصل المسارات كلها
+    # نصًّا واحدًا إلى GetFullPath ويرفضه (فشل نشر 01/12 حين شُغّل السكربت بـ powershell.exe).
+    $paths = @(& (Join-Path $Dir 'python.exe') -c 'import sys,json,sqlite3,ctypes;print(json.dumps(sys.path))' | ConvertFrom-Json | ForEach-Object { $_ })
     $bad = @($paths | Where-Object { $_ -and -not ([IO.Path]::GetFullPath($_)).StartsWith($secure, [StringComparison]::OrdinalIgnoreCase) })
     if ($bad.Count) { throw ('المفسّر المحمي يبحث خارج المجلد المحمي: ' + ($bad -join '; ')) }
     if (-not $paths.Count -or ([IO.Path]::GetFullPath($paths[0])).TrimEnd('\') -ne ([IO.Path]::GetFullPath((Join-Path $Dir '..\app'))).TrimEnd('\')) {
