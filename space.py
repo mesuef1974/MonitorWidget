@@ -533,7 +533,24 @@ def scan_drive(L, budget=600):
         rows.append((ts, "vol_%s_(ملفات الجذر)" % L, round(files_b / 2**30, 3), 0))
     if rows:
         with db._lock:
-            c = _c(); c.executemany("INSERT OR REPLACE INTO dirsize VALUES(?,?,?,?)", rows); c.commit()
+            c = _c(); c.executemany("INSERT OR REPLACE INTO dirsize VALUES(?,?,?,?)", _carry_truncated(c, rows)); c.commit()
+
+
+def _carry_truncated(c, rows):
+    """المجلد الذي انقطع مسحه عند المهلة (files=-1) يُقاس جزئيًا، وقد يُسجَّل صفرًا إن بلغت المهلة قبله، وصفحة المساحة
+    تعرض آخر مسح وحده: فيُحمل له آخر قياس كامل إن كان أكبر، ويبقى files=-1 فيُعلَّم «تقدير» (06/12/2026: مسح D انقطع
+    في 16 من 22 مجلدًا فظهرت صفرًا). الصفوف (ts, key, gb, files)؛ يعيد قائمة جديدة ولا يرمي."""
+    out = []
+    for ts, k, gb, n in rows:
+        if n == -1:
+            try:
+                r = c.execute("SELECT gb FROM dirsize WHERE key=? AND files<>-1 AND ts<? ORDER BY ts DESC LIMIT 1", (k, ts)).fetchone()
+            except Exception:
+                errlog.swallowed(); r = None
+            if r and r[0] is not None and r[0] > (gb or 0):
+                gb = r[0]
+        out.append((ts, k, gb, n))
+    return out
 
 
 def drive_overview(L):
@@ -613,7 +630,7 @@ def _scan_big(budget):
     rows += _root_rows(ts, deadline)
     if rows:
         with db._lock:
-            c = _c(); c.executemany("INSERT OR REPLACE INTO dirsize VALUES(?,?,?,?)", rows); c.commit()
+            c = _c(); c.executemany("INSERT OR REPLACE INTO dirsize VALUES(?,?,?,?)", _carry_truncated(c, rows)); c.commit()
     for d in drives():
         if d["letter"] != "C":
             scan_drive(d["letter"])
