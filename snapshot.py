@@ -33,6 +33,7 @@ import db
 import errlog
 import gpuwatch
 import infra
+import netextra
 import routes_destructive
 import routes_settings
 import mwsched as sched
@@ -308,7 +309,7 @@ def mini_payload():
         "manual": {"running": manual["running"], "tier": manual["tier"], "dry": manual["dry"]},
         "ready": data is not None, "theme": appearance_state["mode"], "appearance": appearance_state, "cpuAlert": _cpu_alert_safe(), "battAlert": battwatch.mini(),
         "admin": IS_ADMIN, "agentAge": _agent_hb_age(), "cpuNow": cpuwatch.now_total(), "gpu": _gpu_safe(), "thr": alertcfg.get(), "score": _score_safe(m),
-        "self": selfwatch.mini(),
+        "self": selfwatch.mini(), "net": netextra.mini(),
     }
 
 

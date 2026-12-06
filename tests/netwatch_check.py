@@ -21,6 +21,8 @@ EVENTS = []
 db.add_event = lambda *a: EVENTS.append(a)
 import netwatch as nw  # noqa: E402
 
+nw.netextra.probe_portal = lambda: ("ok", None)   # الدفعة د: لا طلب HTTP حقيقي من job()
+
 WIFI = {"iface": "Card", "ssid": "Home", "bssid": "02:00:00:00:00:01", "phy": "802.11ac", "gen": "WiFi 5", "signal": 80, "rssi": -55,
         "rxMbps": 866.7, "txMbps": 866.7, "channel": 36, "freqMHz": 5180, "band": "5 GHz", "auth": "WPA2-Personal", "cipher": "CCMP", "weak": False}
 PA = {"index": 7, "name": "Wi-Fi", "desc": "Card", "type": "واي فاي", "up": True, "ipv4": ["192.168.1.5"], "ipv6": [], "gateway": ["192.168.1.1"],

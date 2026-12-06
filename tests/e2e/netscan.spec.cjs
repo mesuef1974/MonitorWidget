@@ -44,3 +44,15 @@ test('صفحة الشبكة: الأمان يعرض الملاحظات والجد
   await box(page, 'المحيط وطيف القنوات').locator('[data-netscan]').click();
   await expect.poll(() => posts.sort().join()).toBe('/api/net-scan,/api/net-sec');
 });
+
+test('صفحة الشبكة، الدفعة د: سجلّ الانقطاعات والاستهلاك اليومي', async ({ page }) => {
+  await page.goto('/#/net'); await ready(page);
+  const o = box(page, 'سجلّ الانقطاعات');
+  await expect(o.locator('tbody tr')).toHaveCount(1);
+  await expect(o.locator('tbody tr').first()).toContainText('4 دقائق');
+  const u = box(page, 'استهلاك البيانات اليومي');
+  await expect(u.locator('tbody tr')).toHaveCount(14);
+  await expect(u.locator('tbody tr').first()).toContainText('اليوم');   // الأحدث أولًا
+  await expect(u.locator('tbody tr').first()).toContainText('4.32 GB');
+  await expect(u).toContainText('لا الشبكة كلها');
+});
