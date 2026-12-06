@@ -1092,6 +1092,21 @@ function netNow(d) {
   const lv = d.live || {}, sub = lv.downBps != null ? `<bdi dir="ltr">↓ ${esc(rate(lv.downBps))} · ↑ ${esc(rate(lv.upBps))}</bdi>` : "";
   return `<div class="pill-row">${pills.join("")}</div><div class="gauges">${gauge({ value: w ? w.signal : null, label: "قوة الإشارة", sub: w ? `<bdi dir="ltr">${nf(w.rssi)} dBm</bdi>` : "سلكي أو غير متصل", warn: 101, bad: 101 })}${gauge({ value: l.gw_ms, label: "الراوتر", unit: "ms", max: 100, warn: 20, bad: 60, decimals: l.gw_ms < 10 ? 1 : 0, sub: l.gw_loss != null ? `فقد ${Q(l.gw_loss, "%")}` : "" })}${gauge({ value: l.inet_ms, label: "الإنترنت", unit: "ms", max: 200, warn: 40, bad: 100, decimals: l.inet_ms < 10 ? 1 : 0, sub: l.dns_ms != null ? `<bdi dir="ltr">DNS ${nf(l.dns_ms, 0)} ms</bdi>` : "" })}${gauge({ value: d.score, label: "درجة الجودة", unit: "من 100", warn: 101, bad: 101, sub })}</div>`;
 }
+/* الدفعة د: سجلّ الانقطاعات واستهلاك البيانات اليومي */
+const bytes = b => b >= 1073741824 ? nf(b / 1073741824, 2) + " GB" : b >= 1048576 ? nf(b / 1048576, 0) + " MB" : nf(b / 1024, 0) + " KB";
+const dayLbl = t => new Date(t * 1000).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" });
+function netOutages(d) {
+  const L = d.outageList || [];
+  if (!L.length) return '<div class="empty">لا انقطاعات للإنترنت في الفترة</div>';
+  return `<table class="tbl"><thead><tr><th>بدأ</th><th>عاد</th><th class="n">المدة</th></tr></thead><tbody>${L.slice(0, 20).map(o => `<tr><td><bdi dir="ltr">${dhm(o.start)}</bdi></td><td>${o.ongoing ? '<span class="tag bad">جارٍ الآن</span>' : `<bdi dir="ltr">${hhmm(o.end)}</bdi>`}</td><td class="n">${arN(o.mins, "دقيقة", "دقيقتان", "دقائق", "دقيقة")}</td></tr>`).join("")}</tbody></table>${L.length > 20 ? `<p class="note">وأقدم منها ${arN(L.length - 20, "انقطاع واحد", "انقطاعان", "انقطاعات", "انقطاعًا")}.</p>` : ""}`;
+}
+function netUsage(d) {
+  const U = [...(d.usage || [])].reverse();
+  if (!U.length) return '<div class="empty">لا توجد بيانات بعد</div>';
+  const max = Math.max(1, ...U.map(u => u.rx + u.tx)), tot = U.reduce((a, u) => a + u.rx + u.tx, 0);
+  const rows = U.map((u, i) => `<tr><td><bdi dir="ltr">${dayLbl(u.ts)}</bdi>${i === 0 ? ' <span class="tag">اليوم</span>' : ""}</td><td><div class="rowbar"><div class="meter"><i style="--p:${((u.rx + u.tx) / max).toFixed(3)}"></i></div><span class="num"><bdi dir="ltr">${bytes(u.rx + u.tx)}</bdi></span></div></td><td class="n num"><bdi dir="ltr">${bytes(u.rx)}</bdi></td><td class="n num"><bdi dir="ltr">${bytes(u.tx)}</bdi></td></tr>`).join("");
+  return `<table class="tbl"><thead><tr><th>اليوم</th><th>المجموع</th><th class="n">تنزيل</th><th class="n">رفع</th></tr></thead><tbody>${rows}</tbody></table><p class="note">حركة هذا الجهاز على محوّله الأساسي، لا الشبكة كلها. مجموع ${arN(U.length, "يوم واحد", "يومين", "أيام", "يومًا")}: <bdi dir="ltr">${bytes(tot)}</bdi>.</p>`;
+}
 function netAdapters(ads) {
   const up = (ads || []).filter(a => a.up), down = (ads || []).length - up.length;
   const rows = up.map(a => `<tr><td translate="no">${esc(a.name)}<div class="note" translate="no">${esc(a.desc)}</div></td><td>${esc(a.type)}</td><td><bdi dir="ltr">${esc(a.ipv4.join(", ") || "—")}</bdi></td><td><bdi dir="ltr">${esc(a.gateway.join(", ") || "—")}</bdi></td><td><bdi dir="ltr">${esc(a.dns.join(", ") || "—")}</bdi></td><td class="n">${a.linkMbps ? Q(a.linkMbps, "Mbps") : "—"}</td></tr>`).join("");
@@ -1271,6 +1286,8 @@ Object.assign(PAGES, {
       out += panel("فقد الحزم", `<div id="nLoss" class="grow"></div>${legend([["var(--warn)", "إلى الراوتر"], ["var(--bad)", "إلى الإنترنت"]])}`, { cls: "c6" });
       out += panel("إحصاءات الفترة", netStats(d.stats || {}), { cls: "c4" });
       out += panel("المحوّلات", netAdapters(d.live?.adapters), { cls: "c8" });
+      out += panel("سجلّ الانقطاعات", netOutages(d), { cls: "c6", meta: "مدى السلّم" });
+      out += panel("استهلاك البيانات اليومي", netUsage(d), { cls: "c6", meta: "هذا الجهاز" });
       out += panel("المحيط وطيف القنوات", netAir(air), { cls: "c8", meta: "قراءة فقط" });
       out += panel("ازدحام القنوات", netCongestion(air), { cls: "c4" });
       out += panel("الشبكات المجاورة", netNeighbors(air), { cls: "c12" });

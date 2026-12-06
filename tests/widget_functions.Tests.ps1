@@ -663,7 +663,7 @@ Describe 'حارس المعالج في الويدجت: زر «اخفض أولو�
     It 'الزر مسمّى لقارئ الشاشة، مخفيّ افتراضيًا، ويُعاد إلى المكدّس مع التنبيه في التخطيط المستعاد' {
         $script:cpuSrc | Should -Match "\`$UI\.cpuLower = New-ActionButton 'اخفض أولوية العملية التي تستهلك المعالج'"
         $script:cpuSrc | Should -Match "\`$UI\.cpuLower\.Visibility = 'Collapsed'; \`$stack\.Children\.Add\(\`$UI\.cpuLower\)"
-        $script:cpuSrc | Should -Match '@\(\$hdr,\$UI\.battAlert,\$UI\.cpuAlert,\$UI\.cpuLower,\$UI\.selfAlert,\$UI\.appearanceWarning\)'
+        $script:cpuSrc | Should -Match '@\(\$hdr,\$UI\.battAlert,\$UI\.netAlert,\$UI\.cpuAlert,\$UI\.cpuLower,\$UI\.selfAlert,\$UI\.appearanceWarning\)'
     }
     It 'الضغط يرسل اسم العملية المنبَّه إليها إلى /api/cpu-lower ويعرض ردّ الخادم' {
         $script:cpuSrc | Should -Match "Start-Bg '/api/cpu-lower' @\{ name = \`$target \}"
@@ -720,6 +720,26 @@ Describe 'تشغيل الويدجت الحقيقي (MW_SMOKE): widget.ps1 كله
         $src | Should -Match "else \{ 'Local\\Azkia-MiniWidget' \}"
         $src | Should -Match 'if \(\$script:smoke\) \{ 0 \} else \{ \$v \}'
         ([regex]::Matches($src, 'if \(-not \$script:smoke\) \{ \$script:(ps|appearancePs) = ')).Count | Should -Be 2
+    }
+}
+
+Describe 'مؤشر الشبكة في الويدجت (netAlert)' {
+    BeforeAll { $script:netSrc = Get-Content -LiteralPath (Join-Path $script:widgetRepoRoot 'widget.ps1') -Raw }
+    It 'النص مخفيّ افتراضيًا ويُعاد إلى المكدّس في التخطيط المستعاد' {
+        $script:netSrc | Should -Match "\`$UI\.netAlert\.Visibility = 'Collapsed'; \[Windows\.Automation\.AutomationProperties\]::SetLiveSetting\(\`$UI\.netAlert, 'Polite'\); \`$stack\.Children\.Add\(\`$UI\.netAlert\)"
+    }
+    It 'يظهر بنصّ الخادم ولونه، ويختفي حين net فارغ' {
+        $m = [regex]::Match($script:netSrc, "(?s)\`$na = \`$d\.net.*?\`$UI\.netAlert\.Visibility = 'Collapsed' \}")
+        $m.Success | Should -BeTrue
+        $step = [scriptblock]::Create($m.Value)
+        $C = @{ warn = 'W'; bad = 'B' }
+        function Brush($c) { $c }
+        $UI = @{ netAlert = [pscustomobject]@{ Text = ''; Visibility = ''; Foreground = '' } }
+        $d = [pscustomobject]@{ net = [pscustomobject]@{ level = 'bad'; text = 'الشبكة: لا إنترنت' } }
+        . $step
+        $UI.netAlert.Visibility | Should -Be 'Visible'; $UI.netAlert.Text | Should -Be '⚠ الشبكة: لا إنترنت'; $UI.netAlert.Foreground | Should -Be 'B'
+        $d = [pscustomobject]@{ net = $null }; . $step
+        $UI.netAlert.Visibility | Should -Be 'Collapsed'
     }
 }
 

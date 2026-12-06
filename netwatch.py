@@ -29,6 +29,7 @@ from collections import deque
 
 import db
 import errlog
+import netextra
 
 TICK_S = 10
 INTERVAL = 60
@@ -517,7 +518,7 @@ def job():
     now = time.time()
     with _ring_lock:
         recent = [x for x in _ring if now - x["t"] <= INTERVAL + 5]
-    w, _ads, pa, _oc = snapshot()
+    w, _ads, pa, oc = snapshot()
     s = summarize(recent)
     dns_srv = pa["dns"][0] if pa and pa["dns"] else None
     dns = dns_time(dns_srv) if dns_srv else None
@@ -534,6 +535,7 @@ def job():
         c.execute("INSERT OR REPLACE INTO net_samples VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", row)
         c.commit()
     _outage_event(online, now)
+    netextra.run(w, pa, oc, dns is not None, inet is not None, now)   # الدفعة د: الاستهلاك والتنبيهات والبوابة
     return "gw=%s dns=%s inet=%s" % (s["gw_ms"], dns, inet)
 
 
@@ -571,7 +573,7 @@ def ladder(last):
     def lv(v, warn, bad):
         return "none" if v is None else "bad" if v >= bad else "warn" if v >= warn else "ok"
     gl = last.get("gw_loss")
-    gw_state = "bad" if gl is not None and gl >= 10 else lv(last.get("gw_ms"), 20, 60)
+    gw_state = "bad" if gl is not None and gl >= netextra.LOSS_BAD else lv(last.get("gw_ms"), 20, 60)
     if gw_state == "ok" and gl is not None and gl > 0:
         gw_state = "warn"
     return [
@@ -589,7 +591,7 @@ def notes(w, pa, caps, st, last, ads):
     if pa is None:
         return [("bad", "لا يوجد اتصال بشبكة: لا محوّل يحمل طريقًا افتراضيًا.")]
     if w:
-        if w["signal"] < 40:
+        if w["signal"] < netextra.SIG_BAD:
             out.append(("bad", "الإشارة ضعيفة جدًا (%d%%): اقترب من الراوتر أو أزل العوائق بينكما." % w["signal"]))
         elif w["signal"] < 60:
             out.append(("warn", "الإشارة متوسطة (%d%%): قد تنخفض السرعة ويزيد التذبذب." % w["signal"]))
@@ -604,7 +606,7 @@ def notes(w, pa, caps, st, last, ads):
                 out.append(("info", "بطاقتك تدعم %s (%s) لكن الاتصال يعمل بـ %s (%s): الحدّ من الراوتر غالبًا لا من جهازك."
                             % (best, GEN.get(best, best), w["phy"], GEN.get(w["phy"], w["phy"]))))
     lossavg = (st.get("gw_loss") or {}).get("avg")
-    if lossavg is not None and lossavg >= 2:
+    if lossavg is not None and lossavg >= netextra.LOSS_OK:
         out.append(("warn", "فقد حزم إلى الراوتر بمتوسط %.1f%%: المشكلة في الواي فاي نفسه (الإشارة أو التداخل) لا في المزوّد." % lossavg))
     g95, i95 = (st.get("gw_ms") or {}).get("p95"), (il or {}).get("p95")
     if g95 is not None and i95 is not None and g95 < 20 and i95 > 150:
@@ -696,10 +698,12 @@ def api_payload(rng="24h"):
     st = {k: _stat([r[k] for r in rows]) for k in ("signal", "gw_ms", "gw_jit", "gw_loss", "dns_ms", "inet_ms", "down_bps", "up_bps")}
     ds = downsample(rows)
     sc, why = score(last, lv["wifi"])
-    outages = sum(1 for a, b in zip(rows, rows[1:]) if a["online"] == 1 and b["online"] == 0)
+    ex = netextra.payload([(r["ts"], r["online"]) for r in rows], time.time())
+    nt = [{"lvl": a, "text": b} for a, b in notes(lv["wifi"], lv["primary"], lv["caps"], st, last, lv["adapters"])]
+    if ex["portal"]["state"] == "portal" and lv["primary"]:
+        nt.insert(0, {"lvl": "bad", "text": "الشبكة تطلب تسجيل الدخول: افتح المتصفح لإكمال الدخول، فالإنترنت محجوب حتى ذلك."})
     return {
         "ts": int(time.time()), "range": rng, "live": lv, "last": last, "lastAge": int(time.time() - last["ts"]) if last else None,
-        "ladder": ladder(last) if last else [], "stats": st, "score": sc, "scoreWhy": why, "outages": outages,
-        "notes": [{"lvl": a, "text": b} for a, b in notes(lv["wifi"], lv["primary"], lv["caps"], st, last, lv["adapters"])],
+        "ladder": ladder(last) if last else [], "stats": st, "score": sc, "scoreWhy": why, **ex, "notes": nt,
         "series": {k: [r[k] for r in ds] for k in COLS},
     }

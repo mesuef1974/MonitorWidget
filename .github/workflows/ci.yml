@@ -71,6 +71,7 @@ jobs:
           python -X utf8 -B tests/netwatch_check.py
           python -X utf8 -B tests/netfix_check.py
           python -X utf8 -B tests/netscan_check.py
+          python -X utf8 -B tests/netextra_check.py
           python -X utf8 -B tests/collector_writers_check.py
           python -X utf8 -B tests/check_all.py
 
