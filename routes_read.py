@@ -22,6 +22,7 @@ import errlog
 import gpupurge
 import gpuwatch
 import netfix
+import netaudit
 import netscan
 import netsec
 import netwatch
@@ -184,6 +185,7 @@ _TABLE = {
     "/api/net-fix": (lambda q: netfix.view(), None),   # المُشخِّص وأدوات الصيانة: آخر تشخيص وآخر إجراء ومفاتيح الأنواع
     "/api/net-scan": (lambda q: netscan.view(), "net scan unavailable"),   # مسح المحيط: الشبكات المجاورة وطيف القنوات والازدحام واقتراح القناة
     "/api/net-sec": (lambda q: netsec.view(), "net sec unavailable"),   # الأمان: الشبكات المحفوظة والأجهزة والمنافذ والجدار وفحص DNS
+    "/api/net-audit": (lambda q: netaudit.view(), "net audit unavailable"),   # فحص التسريع: DNS مقيس وإعدادات المحوّل والاستهلاك الخلفي
     "/api/gpu-purge": (lambda q: gpupurge.view(), None),   # حالة آخر تفريغ لذاكرة الشاشة (الزر في صفحة الرسوميات)
     "/api/mem": (lambda q: insight.mem_payload(snapshot.native_metrics(), snapshot.metrics_extra(), q.get("range", "24h")), "data unavailable"),
     "/api/commit": (lambda q: commitinfo.payload(_ival(q, "n", 10, 1, 50)), "commit data unavailable"),

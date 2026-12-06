@@ -56,3 +56,21 @@ test('صفحة الشبكة، الدفعة د: سجلّ الانقطاعات و�
   await expect(u.locator('tbody tr').first()).toContainText('4.32 GB');
   await expect(u).toContainText('لا الشبكة كلها');
 });
+
+test('صفحة الشبكة، الدفعة د-2: فحص التسريع يعرض DNS والتوصية والبطاقة، والزر يرسل', async ({ page }) => {
+  const posts = [];
+  await page.route('**/api/net-audit', route => {
+    if (route.request().method() === 'POST') { posts.push('audit'); return route.fulfill({ json: { ok: true } }); }
+    return route.continue();
+  });
+  await page.goto('/#/net'); await ready(page);
+  const a = box(page, 'فحص التسريع');
+  await expect(a.locator('.list .li').first()).toContainText('يُنصح');
+  await expect(a.locator('.list .li').first()).toContainText('1.1.1.1');
+  await expect(a.locator('table').first().locator('tbody tr')).toHaveCount(4);
+  await expect(a.locator('.tag.warn', { hasText: 'أسرع' })).toHaveCount(1);
+  await expect(a).toContainText('ليست مسار الحركة الآن');
+  await expect(a).toContainText('5 GHz أولًا');
+  await a.locator('[data-netaudit]').click();
+  await expect.poll(() => posts.length).toBe(1);
+});

@@ -205,10 +205,19 @@ def alerts(wifi_now, now):
     return st
 
 
+IF_WIFI = 71
+
+
+def wifi_primary(w, pa):
+    """الواي فاي هو مسار الحركة الآن: ارتباط قائم والمحوّل الأساسي (صاحب الطريق الافتراضي) لاسلكي. الجهاز الموصول بكابل
+    وواي فاي ضعيف إلى جانبه لا يُنبَّه على إشارة لا تمرّ بها حركته."""
+    return bool(w) and bool(pa) and pa.get("ifType") == IF_WIFI
+
+
 def run(w, pa, oc, dns_ok, inet_ok, now):
     """خطوات الدفعة د في مهمة الدقيقة؛ كل خطوة معزولة فلا يُسقط خطأ إحداها صفّ القياس ولا الأخرى."""
     for step in (lambda: account(pa["index"] if pa else None, oc, now),
-                 lambda: alerts(bool(w), now),
+                 lambda: alerts(wifi_primary(w, pa), now),
                  lambda: check_portal(("%s|%s" % ((w or {}).get("ssid") or (pa or {}).get("desc"), (pa or {}).get("gateway", [None])[0]))
                                       if pa and pa.get("gateway") else None, dns_ok, inet_ok, now)):
         try:
