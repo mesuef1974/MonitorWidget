@@ -21,6 +21,7 @@ import dbview
 import errlog
 import gpupurge
 import gpuwatch
+import netwatch
 import health
 import infra
 import insight
@@ -176,6 +177,7 @@ _TABLE = {
     "/api/maintenance": (lambda q: routes_policy.maintenance_state(), None),
     "/api/cpu": (lambda q: cpuwatch.api_payload(), "cpu data unavailable"),
     "/api/gpu": (lambda q: gpuwatch.api_payload(q.get("range", "24h")), "gpu data unavailable"),
+    "/api/net": (lambda q: netwatch.api_payload(q.get("range", "24h")), "net data unavailable"),   # صفحة الواي فاي والشبكات: الحالة الحية وسلّم الجودة والسجل
     "/api/gpu-purge": (lambda q: gpupurge.view(), None),   # حالة آخر تفريغ لذاكرة الشاشة (الزر في صفحة الرسوميات)
     "/api/mem": (lambda q: insight.mem_payload(snapshot.native_metrics(), snapshot.metrics_extra(), q.get("range", "24h")), "data unavailable"),
     "/api/commit": (lambda q: commitinfo.payload(_ival(q, "n", 10, 1, 50)), "commit data unavailable"),

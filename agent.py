@@ -9,7 +9,7 @@ import ctypes, os, sys, threading, time
 import procprio
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import db, infra, mwsched as sched, space, snapshot, cpuwatch, gpuwatch, shotwatch, insight, commitwatch, bootwatch, portwatch, widgetwatch, battwatch  # noqa: E402
+import db, infra, mwsched as sched, space, snapshot, cpuwatch, gpuwatch, shotwatch, insight, commitwatch, bootwatch, portwatch, widgetwatch, battwatch, netwatch  # noqa: E402
 from paths import PORT  # noqa: E402
 
 log = infra.log
@@ -83,6 +83,8 @@ def main():
     s.register("bootwatch", bootwatch.job, bootwatch.INTERVAL, timeout_s=40, delay=60)
     s.register("portwatch", portwatch.job, portwatch.INTERVAL, timeout_s=40, delay=70)
     s.register("portsample", portwatch.sample_job, portwatch.SAMPLE_S, timeout_s=15, delay=5)   # حلقة لقطات اتصالات خفيفة (جداول IP Helper لا netstat) تلتقط ذروة اندفاعة المنافذ قبل الحادثة
+    s.register("nettick", netwatch.tick, netwatch.TICK_S, timeout_s=8, delay=15)   # صفحة الشبكة: ping للراوتر والإشارة والعدّادات إلى حلقة ذاكرة
+    s.register("net", netwatch.job, netwatch.INTERVAL, timeout_s=20, delay=75)     # تلخيص الدقيقة + DNS + ping الإنترنت (الطلبان الخارجيان الخفيفان) إلى net_samples
     s.register("power", insight.power_job, 60, timeout_s=20, delay=50)
     s.register("gpu", gpuwatch.job, gpuwatch.INTERVAL, timeout_s=25, delay=40)
     def _shots_job():
