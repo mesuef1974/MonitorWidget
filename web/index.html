@@ -1064,6 +1064,7 @@ document.addEventListener("click", async e => {
   else if (t.dataset.netfix) { netFix(t.dataset.netfix); }
   else if (t.dataset.netscan) { netScan(); }
   else if (t.dataset.netsec) { netSecCheck(); }
+  else if (t.dataset.netaudit) { netAuditRun(); }
   else if (t.dataset.netsw) { const on = t.getAttribute("aria-checked") !== "true"; act(() => post("/api/space", { action: "elevated", kind: "net" + t.dataset.netsw, on }), "حُفظ"); }
   else if (t.dataset.gpudwm) { const on = t.getAttribute("aria-checked") !== "true"; act(() => post("/api/space", { action: "elevated", kind: "dwm", on }), "حُفظ"); }
   else if (t.dataset.job) { if (await confirmDlg(`تشغيل المهمة «${t.dataset.job}» الآن؟`, "شغّل")) act(() => post("/api/jobs/run", { name: t.dataset.job }), "بدأ التشغيل"); }
@@ -1254,6 +1255,27 @@ function netListeners(s) {
   const rpc = L.filter(x => x.system && x.port >= 49664).length;
   return `<table class="tbl"><thead><tr><th>المنفذ</th><th>العملية</th><th>الخدمة</th><th>المصدر</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="empty">لا منافذ مفتوحة للشبكة</td></tr>'}</tbody></table>${rpc ? `<p class="note">ومنافذ RPC الديناميكية لويندوز (${Q(rpc)}) مخفية.</p>` : ""}`;
 }
+/* الدفعة د-2: فحص التسريع قراءةً فقط (قرار المالك: لا تعديل آلي، توصيات يدوية بمكسب مقيس فقط) */
+const AUDIT_TAG = { ok: "سليم", warn: "يُنصح", info: "للعلم" };
+function netAudit(a) {
+  if (!a) return '<div class="empty">تعذّرت قراءة الفحص</div>';
+  const btn = `<button class="btn primary" data-netaudit="1"${a.running ? " disabled" : ""}>${a.running ? "يفحص…" : a.ts ? "افحص مرة أخرى" : "افحص الآن"}</button>`;
+  const head = `<div class="pill-row">${btn}<span class="note">${a.ts ? `عند <bdi dir="ltr">${hhmm(a.ts)}</bdi> · ` : ""}نحو 120 استعلام DNS صغيرًا، لا تغيير في الجهاز</span></div>`;
+  if (!a.ts) return head + '<p class="note">يقيس خوادم DNS (الحالي وبدائل معروفة) ويقرأ إعدادات بطاقة الواي فاي وخطة الطاقة والتنزيل في الخلفية، ثم يوصي بما يُثبت القياسُ مكسبَه فقط.</p>';
+  const notes = (a.notes || []).map(n => `<div class="li"><span class="t"><span class="tag ${esc(n.lvl === "info" ? "" : n.lvl)}">${AUDIT_TAG[n.lvl] || ""}</span> ${ltr(n.text)}</span></div>`).join("");
+  const ms = v => v == null ? "—" : `<bdi dir="ltr" class="q">${nf(v, v < 10 ? 1 : 0)} ms</bdi>`;
+  const dns = (a.dns || []).length ? `<h3 class="sub"><bdi dir="ltr">DNS</bdi></h3><table class="tbl"><thead><tr><th>الخادم</th><th class="n">اسم مألوف</th><th class="n">اسم جديد</th><th class="n">إخفاق</th></tr></thead><tbody>${a.dns.map(r => `<tr><td><bdi dir="ltr">${esc(r.ip)}</bdi> ${r.current ? '<span class="tag">الحالي</span>' : `<span class="note">${esc(r.name)}</span>`}${a.pick && a.pick.ip === r.ip ? ' <span class="tag warn">أسرع</span>' : ""}</td><td class="n">${ms(r.warm)}</td><td class="n">${ms(r.cold)}</td><td class="n num">${r.fail}</td></tr>`).join("")}</tbody></table><p class="note">«اسم جديد» يجبر الخادم على الحلّ من جديد، وهو الفرق الذي يُحسّ عند فتح موقع لأول مرة. الوسيط من جولتين.</p>` : "";
+  const w = a.wifi, known = (w?.rows || []).filter(r => r.known);
+  const wifi = w && w.name ? `<h3 class="sub">بطاقة الواي فاي${a.wifiPrimary ? "" : ' <span class="tag">ليست مسار الحركة الآن</span>'}</h3><table class="tbl"><tbody>${known.map(r => `<tr><td translate="no"><bdi dir="ltr">${esc(r.kw)}</bdi></td><td>${esc(r.text)}</td></tr>`).join("")}</tbody></table>` : "";
+  const un = (a.unavailable || []).length ? `<p class="note">غير متاح: ${esc(a.unavailable.join("، "))}.</p>` : "";
+  return head + (a.err ? `<p class="note">${esc(a.err)}</p>` : "") + `<div class="list">${notes}</div>` + dns + wifi + un;
+}
+async function netAuditRun() {
+  try { await post("/api/net-audit", {}); } catch (e) { return toast("تعذّر: " + e.message, true); }
+  show(true);
+  await netPollGet("/api/net-audit", p => !p.running, 60, 700);
+  show(true);
+}
 const netPollGet = async (path, done, n, ms) => { let p = null; for (let i = 0; i < n; i++) { await new Promise(r => setTimeout(r, ms)); try { p = await api(path); } catch { } if (p && done(p)) break; } return p; };
 async function netScan() {
   try { await post("/api/net-scan", {}); } catch (e) { return toast("تعذّر: " + e.message, true); }
@@ -1271,8 +1293,8 @@ async function netSecCheck() {
 Object.assign(PAGES, {
   net: {
     title: "الواي فاي والشبكات", sub: "الاتصال الآن وسلّم الجودة والمحيط والأمان", icon: "wifi",
-    async load() { return settle(api("/api/net?range=" + state.range), api("/api/net-fix"), api("/api/net-scan"), api("/api/net-sec")); },
-    render([d, fx, air, sec]) {
+    async load() { return settle(api("/api/net?range=" + state.range), api("/api/net-fix"), api("/api/net-scan"), api("/api/net-sec"), api("/api/net-audit")); },
+    render([d, fx, air, sec, aud]) {
       if (!d) return nodata("بيانات الشبكة");
       const old = d.lastAge != null && d.lastAge > 180, sc = d.score;
       let out = panel(d.live?.wifi?.iface || d.live?.primary?.desc || "الاتصال الآن", netNow(d), { cls: "c8", meta: old ? staleTag(d.lastAge) : "" });
@@ -1288,6 +1310,7 @@ Object.assign(PAGES, {
       out += panel("المحوّلات", netAdapters(d.live?.adapters), { cls: "c8" });
       out += panel("سجلّ الانقطاعات", netOutages(d), { cls: "c6", meta: "مدى السلّم" });
       out += panel("استهلاك البيانات اليومي", netUsage(d), { cls: "c6", meta: "هذا الجهاز" });
+      out += panel("فحص التسريع", netAudit(aud), { cls: "c12", meta: "قراءة فقط" });
       out += panel("المحيط وطيف القنوات", netAir(air), { cls: "c8", meta: "قراءة فقط" });
       out += panel("ازدحام القنوات", netCongestion(air), { cls: "c4" });
       out += panel("الشبكات المجاورة", netNeighbors(air), { cls: "c12" });

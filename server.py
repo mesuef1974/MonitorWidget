@@ -20,6 +20,7 @@ import routes_read          # البند 6/ح: جدول GET /api/* القرائ�
 import gpupurge             # تفريغ ذاكرة كرت الشاشة عند الطلب (POST /api/gpu-purge يبدأ، GET يعرض الحالة)
 import netfix               # صفحة الشبكة (الدفعة ب): المُشخِّص وصيانة الشبكة (POST /api/net-diagnose و/api/net-maint، GET /api/net-fix)
 import netscan              # صفحة الشبكة (الدفعة ج): مسح المحيط وطيف القنوات (POST /api/net-scan، GET /api/net-scan)
+import netaudit             # صفحة الشبكة (الدفعة د-2): فحص التسريع قراءةً فقط (POST /api/net-audit، GET /api/net-audit)
 import netsec               # صفحة الشبكة (الدفعة ج): فحص الأمان وتلاعب DNS (POST /api/net-sec، GET /api/net-sec)
 import askstore             # ذاكرة «اسأل المرصد»: التقييم والمسح والتعليمات
 import cpuprio              # حارس المعالج: POST /api/cpu-lower يخفض أولوية العملية المنبَّه إليها
@@ -27,7 +28,7 @@ import routes_app           # البند 8: ما بقي من POST في الخا�
 import websession           # البند 6/ط: جلسات المتصفح والتذاكر أحادية الاستعمال والرمز المحلي
 import webstatic            # البند 6/ي: الصفحة والأنماط والخطوط والأيقونات وسياسة CSP للصفحة
 import webboot              # البند 6/ك: الإقلاع (النسخة الواحدة، تشخيص الانهيار، الوكيل، الخيوط الخلفية، حلقة الخدمة)
-POST_MODULES = (routes_destructive, routes_policy, routes_settings, shellwin, widgetctl, gpupurge, netfix, netscan, netsec, askstore, cpuprio, routes_app)   # وحدات المسارات: كل وحدة post(route, body, invalidate) تعيد (رمز، ردّ) أو None
+POST_MODULES = (routes_destructive, routes_policy, routes_settings, shellwin, widgetctl, gpupurge, netfix, netscan, netsec, netaudit, askstore, cpuprio, routes_app)   # وحدات المسارات: كل وحدة post(route, body, invalidate) تعيد (رمز، ردّ) أو None
 from paths import PORT
 # التذاكر أحادية الاستعمال والجلسات والرمز في websession.py (البند 6/ط)
 MAX_POST_BYTES = 65536
