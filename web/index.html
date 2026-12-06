@@ -356,7 +356,7 @@ const confirmDlg = (text, okLabel = "تأكيد", danger = false) => new Promise
 });
 const ERR_AR = { "not allowed": "غير مسموح", "update task": "مهمة تحديث؛ تعطيلها يوقف تحديثات الأمن فلا يُعطَّل من هنا", "job running": "المهمة تعمل الآن؛ انتظر انتهاءها ثم أعد المحاولة", "bad name": "اسم غير صالح", "bad action": "إجراء غير صالح", "bad tier": "مستوى غير صالح", confirm_required: "يلزم تأكيد العملية", "bad params": "معاملات غير صالحة", protected: "عملية محمية لا تُغلق من هنا", not_found: "العملية لم تعد موجودة", name_mismatch: "تبدّلت العملية على هذا المعرّف؛ حدّث الصفحة", created_mismatch: "أُعيد استعمال هذا المعرّف لعملية أحدث؛ حدّث الصفحة", not_owner: "عملية نظام أو خدمة لا يملكها المستخدم؛ لا تُغلق من هنا", access_denied: "عملية محمية تعذّر فتحها؛ أغلقها من مدير المهام إن لزم",
   candidates_changed: "تغيّرت الملفات المرشّحة للحذف منذ المعاينة؛ أعد المعاينة", "seen_mb required": "عاين أولاً قبل التنفيذ", "a manual cleanup is already running": "تنظيف يدوي يعمل الآن", "clean already running": "تنظيف آخر يعمل الآن",
-  "gpu purge already running": "تفريغ ذاكرة الشاشة يعمل الآن", "net diagnose already running": "تشخيص آخر يعمل الآن", "net maint already running": "إجراء صيانة آخر يعمل الآن", unauthorized: "انتهت الجلسة", "bad origin": "مصدر الطلب غير مسموح" };
+  "gpu purge already running": "تفريغ ذاكرة الشاشة يعمل الآن", "net diagnose already running": "تشخيص آخر يعمل الآن", "net maint already running": "إجراء صيانة آخر يعمل الآن", "net scan already running": "مسح آخر يعمل الآن", "net scan cooldown": "انتظر ثوانيَ قبل مسح جديد", "net sec already running": "فحص آخر يعمل الآن", "no dns server": "لا خادم DNS للمحوّل", unauthorized: "انتهت الجلسة", "bad origin": "مصدر الطلب غير مسموح" };
 // confirmed: المستدعي عرض على المالك حوار تأكيد لهذا الفعل بعينه قبل الطلب، فيُعاد الطلب برمز 428 مباشرة.
 // بدونه لا يُعاد الطلب آليًّا أبدًا: الخادم طلب تأكيدًا لفعل هدّام، فيرى المالك حوارًا أولًا، وإن رفضه لا يُرسل الرمز
 async function post(path, body, confirmed = false) {
@@ -1062,6 +1062,8 @@ document.addEventListener("click", async e => {
   else if (t.dataset.gpupurge) { if (await confirmDlg("تفريغ ذاكرة كروت الشاشة الآن؟ تُخرَج نماذج الذكاء المحلية (LM Studio وOllama) من كل الكروت، ولا يُنهى أي برنامج.", "فرّغ")) gpuPurge(); }
   else if (t.dataset.netdiag) { netDiag(); }
   else if (t.dataset.netfix) { netFix(t.dataset.netfix); }
+  else if (t.dataset.netscan) { netScan(); }
+  else if (t.dataset.netsec) { netSecCheck(); }
   else if (t.dataset.netsw) { const on = t.getAttribute("aria-checked") !== "true"; act(() => post("/api/space", { action: "elevated", kind: "net" + t.dataset.netsw, on }), "حُفظ"); }
   else if (t.dataset.gpudwm) { const on = t.getAttribute("aria-checked") !== "true"; act(() => post("/api/space", { action: "elevated", kind: "dwm", on }), "حُفظ"); }
   else if (t.dataset.job) { if (await confirmDlg(`تشغيل المهمة «${t.dataset.job}» الآن؟`, "شغّل")) act(() => post("/api/jobs/run", { name: t.dataset.job }), "بدأ التشغيل"); }
@@ -1115,7 +1117,7 @@ const NET_FIX_CONFIRM = {
   reset: ["إعادة ضبط Winsock وTCP/IP؟ تُمسح إعدادات الشبكة المخصّصة: العناوين وخوادم DNS الثابتة تعود تلقائية، وقد يلزم إعادة تثبيت برامج VPN وجدران الحماية. لا يسري إلا بعد إعادة تشغيل الجهاز، ولا تراجع عنه.", "أعد الضبط", true]
 };
 // النص المختلط (أسماء محوّلات وعناوين وأزمنة لاتينية داخل جملة عربية): كل مقطع لاتيني في عزل اتجاه واحد
-const ltr = s => String(s ?? "").split(/([A-Za-z0-9][\w.:\/%-]*(?: [A-Za-z0-9][\w.:\/%-]*)*)/).map((p, i) => i % 2 ? `<bdi dir="ltr">${esc(p)}</bdi>` : esc(p)).join("");
+const ltr = s => String(s ?? "").split(/(-?[A-Za-z0-9][\w.:\/%-]*(?: -?[A-Za-z0-9][\w.:\/%-]*)*)/).map((p, i) => i % 2 ? `<bdi dir="ltr">${esc(p)}</bdi>` : esc(p)).join("");
 const DIAG_TAG = { ok: "سليم", warn: "انتبه", bad: "مشكلة" };
 function netDiagPanel(fx) {
   const g = fx?.diag || {}, v = g.verdict;
@@ -1158,11 +1160,104 @@ async function netFix(key) {
   else toast(m.ok ? (m.text || "تم") : "تعذّر: " + (m.err || ""), !m.ok);
   show(true);
 }
+/* الدفعة ج: مسح المحيط وطيف القنوات، والأمان (قراءة فقط؛ المسح وفحص DNS بالزر) */
+// [أدنى تردد، أعلى تردد، أساس ترقيم القنوات، قنوات المحور] لكل نطاق؛ المحور الترددي من اليسار إلى اليمين دائمًا
+const BAND_AX = { "2.4 GHz": [2400, 2490, 2407, [1, 6, 11, 13]], "5 GHz": [5150, 5850, 5000, [36, 52, 64, 100, 116, 132, 149, 165]], "6 GHz": [5925, 7125, 5950, [1, 33, 65, 97, 129, 161, 193, 225]] };
+const SPEC_COL = ["var(--accent2)", "var(--violet)", "var(--warn)", "var(--pal-graphite)", "var(--ok)"];
+const ssidTxt = g => g.hidden ? "شبكة مخفية" : g.ssid;
+const netsN = n => n === 1 ? "شبكة واحدة" : n === 2 ? "شبكتان" : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? "شبكات" : "شبكة"}`;   // نص خالص لملخص aria-label (arN يعيد HTML)
+function spectrum(nets, band) {
+  const [f0, f1, base, ticks] = BAND_AX[band], W = 1000, H = 230, top = 22, bot = 24, b = H - bot;
+  const X = f => (f - f0) / (f1 - f0) * W, Y = d => top + (clamp(-d, 20, 100) - 20) / 80 * (b - top);
+  const mhz = ch => band === "2.4 GHz" && ch === 14 ? 2484 : base + 5 * ch;
+  const list = nets.filter(g => g.band === band).sort((a, c) => a.rssi - c.rssi);   // الأقوى يُرسم أخيرًا فوق غيره
+  const geo = g => { const c = mhz(g.center), w = band === "2.4 GHz" && g.width === 20 ? 22 : g.width; return [X(c - w / 2), X(c + w / 2), Y(g.rssi), X(c)]; };
+  const shapes = list.map((g, i) => {
+    const [lo, hi, y] = geo(g), k = (hi - lo) * .18, cy = b - (b - y) * 4 / 3, col = g.mine ? "var(--accent)" : SPEC_COL[i % SPEC_COL.length];   // نقطتا تحكم عند 4/3 الارتفاع فتبلغ القمة مستوى الإشارة نفسه
+    return `<path d="M${lo.toFixed(1)} ${b}C${(lo + k).toFixed(1)} ${cy.toFixed(1)} ${(hi - k).toFixed(1)} ${cy.toFixed(1)} ${hi.toFixed(1)} ${b}" fill="${col}" fill-opacity="${g.mine ? .3 : .12}" stroke="${col}" stroke-width="${g.mine ? 3 : 1.6}" vector-effect="non-scaling-stroke"/>`;
+  }).join("");
+  const grid = [-30, -50, -70, -90].map(d => `<line x1="0" x2="${W}" y1="${Y(d).toFixed(1)}" y2="${Y(d).toFixed(1)}"/>`).join("");
+  const ylab = [-30, -50, -70, -90].map(d => `<span class="yl" aria-hidden="true" style="top:${(Y(d) / H * 100).toFixed(1)}%">${d}</span>`).join("");
+  const xlab = ticks.map(c => `<span class="xl" aria-hidden="true" style="left:${(X(mhz(c)) / W * 100).toFixed(1)}%">${c}</span>`).join("");
+  const labs = [...list].reverse().slice(0, 8).map(g => { const [, , y, cx] = geo(g); return `<span class="sl${g.mine ? " mine" : ""}" aria-hidden="true" style="left:${(cx / W * 100).toFixed(1)}%;top:${(y / H * 100).toFixed(1)}%" translate="no">${esc(ssidTxt(g))}</span>`; }).join("");
+  const strong = list[list.length - 1];
+  const summary = list.length ? `طيف نطاق ${band}: ${netsN(list.length)}. الأقوى ${ssidTxt(strong)} بإشارة ${strong.rssi} dBm على القناة ${strong.channel}.` : `طيف نطاق ${band}: لا شبكات.`;
+  return `<div class="spec" dir="ltr"><div class="plot" style="height:${H}px"><svg role="img" aria-label="${esc(summary)}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${H}px"><g class="grid">${grid}</g>${shapes}</svg>${ylab}${xlab}${labs}</div><div class="note sx" dir="rtl">رقم القناة · قوة الإشارة <bdi dir="ltr">dBm</bdi></div></div>`;
+}
+function netCongestion(sc) {
+  const c = sc?.congestion;
+  if (!c) return `<div class="empty">لا اتصال واي فاي: الازدحام يُقدَّر لقناة الاتصال.</div>`;
+  const pct = d => d == null ? 0 : clamp((d + 100) / 60 * 100, 2, 100);
+  const rows = [...c.candidates].sort((a, b) => b.current - a.current || (a.dbm ?? -200) - (b.dbm ?? -200)).slice(0, 8).map(x => `<tr><td><bdi dir="ltr">${x.center}</bdi>${x.current ? ' <span class="tag">قناتك</span>' : ""}${c.suggest && c.suggest.center === x.center ? ' <span class="tag ok">مقترحة</span>' : ""}${x.dfs ? ' <span class="tag" title="تتطلب كشف الرادار">DFS</span>' : ""}</td><td><div class="rowbar"><div class="meter"><i style="--p:${(pct(x.dbm) / 100).toFixed(3)}"></i></div><span class="num">${x.dbm == null ? "هادئة" : `<bdi dir="ltr">${nf(x.dbm)} dBm</bdi>`}</span></div></td><td class="n num">${x.n}</td></tr>`).join("");
+  return `<p>${ltr(c.text)}</p><table class="tbl"><thead><tr><th>القناة</th><th>التداخل</th><th class="n">شبكات</th></tr></thead><tbody>${rows}</tbody></table><p class="note">بعرض <bdi dir="ltr">${c.width} MHz</bdi> في نطاق <bdi dir="ltr">${esc(c.band)}</bdi>: مجموع قدرة الشبكات الأخرى مرجّحًا بتداخلها الطيفي، لا عددها.</p>`;
+}
+function netNeighbors(sc) {
+  const L = [...(sc?.networks || [])].sort((a, b) => b.mine - a.mine).slice(0, 30);   // المتصلة أولًا ثم الأقوى (ترتيب الخادم)
+  const rows = L.map(g => `<tr><td translate="no"><bdi>${esc(ssidTxt(g))}</bdi>${g.mine ? ' <span class="tag ok">متصل</span>' : ""}${g.bssids?.length > 1 ? ` <span class="note">×${g.bssids.length}</span>` : ""}</td><td><bdi dir="ltr">${esc(g.band)} · ${g.channel}${g.width > 20 ? ` · ${g.width} MHz` : ""}</bdi></td><td class="n"><bdi dir="ltr" class="q">${g.rssi} dBm</bdi></td><td><span class="tag ${g.weak ? "bad" : ""}"><bdi dir="ltr">${esc(g.security)}</bdi></span></td><td><bdi dir="ltr">${esc(g.gen || g.phy || "—")}</bdi></td></tr>`).join("");
+  return `<table class="tbl"><thead><tr><th>الشبكة</th><th>النطاق والقناة</th><th class="n">الإشارة</th><th>الأمان</th><th>المعيار</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="empty">لم تُرَ شبكات</td></tr>'}</tbody></table>`;
+}
+function netAir(sc) {
+  if (!sc) return `<div class="empty">تعذّرت قراءة المحيط</div>`;
+  const btn = `<button class="btn primary" data-netscan="1"${sc.running ? " disabled" : ""}>${sc.running ? "يمسح…" : "امسح الآن"}</button>`;
+  if (sc.state === "location") return `<p>ويندوز يمنع قراءة الشبكات المجاورة: فعّل «الوصول إلى الموقع» و«السماح لتطبيقات سطح المكتب بالوصول إلى موقعك» من إعدادات الخصوصية، ثم امسح.</p><div class="pill-row">${btn}</div>`;
+  if (sc.state === "nowifi") return `<div class="empty">لا بطاقة واي فاي في الجهاز.</div>`;
+  const mineBand = (sc.networks || []).find(g => g.mine)?.band;
+  const bands = Object.keys(BAND_AX).filter(b => (sc.networks || []).some(g => g.band === b)).sort((a, b) => (b === mineBand) - (a === mineBand));   // نطاق الاتصال أولًا
+  const head = `<div class="pill-row">${btn}<span class="note">${sc.ts ? `${sc.fresh ? "مسح" : "من ذاكرة ويندوز"} عند <bdi dir="ltr">${hhmm(sc.ts)}</bdi> · ` : ""}${arN((sc.networks || []).length, "شبكة واحدة", "شبكتان", "شبكات", "شبكة")}</span>${sc.err ? `<span class="tag bad">${ltr(sc.err)}</span>` : ""}</div>`;
+  const notes = (sc.notes || []).map(n => `<div class="li"><span class="t"><span class="tag ${esc(n.lvl === "info" ? "" : n.lvl)}">${n.lvl === "warn" ? "انتبه" : "للعلم"}</span> ${ltr(n.text)}</span></div>`).join("");
+  const fresh = sc.fresh ? "" : `<p class="note">البطاقة لا ترى كل الشبكات إلا بعد مسح: اضغط «امسح الآن» (ينقطع راديو الواي فاي عن قناته ثوانيَ).</p>`;
+  return head + fresh + (notes ? `<div class="list">${notes}</div>` : "") + (bands.length ? bands.map(b => `<h3 class="sub"><bdi dir="ltr">${b}</bdi></h3>${spectrum(sc.networks, b)}`).join("") : `<div class="empty">لم تُرَ شبكات بعد</div>`);
+}
+const AUTH_TXT = { open: "مفتوحة", shared: "WEP", WPA: "WPA-Enterprise", WPAPSK: "WPA-Personal", WPA2: "WPA2-Enterprise", WPA2PSK: "WPA2-Personal", WPA3: "WPA3-Enterprise", WPA3ENT192: "WPA3-Enterprise 192", WPA3ENT: "WPA3-Enterprise", WPA3SAE: "WPA3-Personal", OWE: "OWE" };
+const FW_TXT = { domain: "النطاق", private: "الخاصة", public: "العامة" }, CAT_TXT = { public: "عامة", private: "خاصة", domain: "نطاق" };
+function netSecPanel(s) {
+  if (!s) return `<div class="empty">تعذّر فحص الأمان</div>`;
+  const fw = Object.entries(s.firewall || {}).map(([k, v]) => `<span class="tag ${v === false ? "bad" : v ? "ok" : ""}">الجدار · ${FW_TXT[k]}: ${v == null ? "غير معروف" : v ? "يعمل" : "معطّل"}</span>`).join("");
+  const cat = s.category ? `<span class="tag ${s.category === "private" ? "" : "ok"}">الشبكة الحالية: ${CAT_TXT[s.category]}</span>` : "";
+  const f = (s.findings || []).map(n => `<div class="li"><span class="t"><span class="tag ${esc(n.lvl === "info" ? "" : n.lvl)}">${{ bad: "مهم", warn: "انتبه", info: "للعلم", ok: "سليم" }[n.lvl] || ""}</span> ${ltr(n.text)}</span></div>`).join("");
+  const d = s.dns || {}, r = d.result;
+  const dnsBtn = `<button class="btn" data-netsec="1"${d.running || !s.dnsServer ? " disabled" : ""}>${d.running ? "يفحص…" : r ? "افحص DNS مرة أخرى" : "افحص تلاعب DNS"}</button>`;
+  const dnsTxt = r ? `<span class="tag ${r.state === "none" ? "" : esc(r.state)}">${{ ok: "سليم", warn: "انتبه", bad: "تلاعب", none: "لا ردّ" }[r.state] || ""}</span> ${ltr(r.text)}` : `استعلامان لخادم <bdi dir="ltr">${esc(s.dnsServer || "—")}</bdi>: اسم لا وجود له، واسم عنوانه ثابت.`;
+  return `<div class="pill-row">${fw}${cat}</div><div class="list">${f}</div><div class="pill-row">${dnsBtn}<span class="note">${dnsTxt}</span></div><p class="note">جدران الحماية من برامج أخرى لا تُكشف هنا.</p>`;
+}
+function netProfiles(s) {
+  const P = s?.profiles;
+  if (P == null) return `<div class="empty">تعذّرت قراءة الشبكات المحفوظة</div>`;
+  const rows = [...P].sort((a, b) => b.weak - a.weak || b.auto - a.auto).map(p => `<tr><td translate="no"><bdi>${esc(p.name)}</bdi></td><td><span class="tag ${p.weak ? "bad" : ""}"><bdi dir="ltr">${esc(AUTH_TXT[p.auth] || p.auth || "—")}${p.weak && /^(TKIP|WEP)$/.test(p.enc || "") ? " · " + esc(p.enc) : ""}</bdi></span></td><td>${p.auto ? "تلقائي" : "يدوي"}${p.weak && p.auto ? ' <span class="tag warn">خطر</span>' : ""}</td></tr>`).join("");
+  return `<table class="tbl"><thead><tr><th>الشبكة</th><th>الأمان</th><th>الاتصال</th></tr></thead><tbody>${rows || '<tr><td colspan="3" class="empty">لا شبكات محفوظة</td></tr>'}</tbody></table><p class="note">احذف الشبكة المفتوحة المحفوظة من إعدادات الواي فاي ← إدارة الشبكات المعروفة. كلمات المرور لا تُقرأ.</p>`;
+}
+function netDevices(s) {
+  const D = s?.devices;
+  if (D == null) return `<div class="empty">تعذّرت قراءة جدول الأجهزة</div>`;
+  const rows = D.map(x => `<tr><td><bdi dir="ltr">${esc(x.ip)}</bdi>${x.gateway ? ' <span class="tag">الراوتر</span>' : ""}${x.me ? ' <span class="tag ok">هذا الجهاز</span>' : ""}</td><td><bdi dir="ltr" translate="no">${esc(x.mac)}</bdi>${x.random ? ' <span class="tag" title="عنوان عشوائي يخفي هوية الجهاز (هواتف حديثة غالبًا)">عشوائي</span>' : ""}</td></tr>`).join("");
+  return `<table class="tbl"><thead><tr><th>العنوان</th><th>العنوان الفيزيائي</th></tr></thead><tbody>${rows || '<tr><td colspan="2" class="empty">لا أجهزة في الجدول</td></tr>'}</tbody></table><p class="note">الأجهزة التي خاطبها هذا الجهاز مؤخرًا فقط (جدول ARP)، بلا مسح نشط للشبكة: قد يوجد غيرها.</p>`;
+}
+function netListeners(s) {
+  const L = s?.listeners;
+  if (L == null) return `<div class="empty">تعذّرت قراءة المنافذ</div>`;
+  const rows = L.filter(x => !x.system || x.port < 49664).map(x => `<tr><td class="num"><bdi dir="ltr">${x.port}</bdi></td><td translate="no">${esc(x.proc || "—")}</td><td>${x.label ? ltr(x.label) : ""}${x.db && x.all ? ' <span class="tag warn">لكل الشبكة</span>' : ""}</td><td>${x.system ? "ويندوز" : "برنامج"}</td></tr>`).join("");
+  const rpc = L.filter(x => x.system && x.port >= 49664).length;
+  return `<table class="tbl"><thead><tr><th>المنفذ</th><th>العملية</th><th>الخدمة</th><th>المصدر</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="empty">لا منافذ مفتوحة للشبكة</td></tr>'}</tbody></table>${rpc ? `<p class="note">ومنافذ RPC الديناميكية لويندوز (${Q(rpc)}) مخفية.</p>` : ""}`;
+}
+const netPollGet = async (path, done, n, ms) => { let p = null; for (let i = 0; i < n; i++) { await new Promise(r => setTimeout(r, ms)); try { p = await api(path); } catch { } if (p && done(p)) break; } return p; };
+async function netScan() {
+  try { await post("/api/net-scan", {}); } catch (e) { return toast("تعذّر: " + e.message, true); }
+  show(true);
+  const p = await netPollGet("/api/net-scan", p => !p.running, 30, 700);
+  if (!p || p.running) toast("ما زال المسح جاريًا", true);
+  show(true);
+}
+async function netSecCheck() {
+  try { await post("/api/net-sec", {}); } catch (e) { return toast("تعذّر: " + e.message, true); }
+  show(true);
+  await netPollGet("/api/net-sec", p => !p.dns?.running, 20, 500);
+  show(true);
+}
 Object.assign(PAGES, {
   net: {
-    title: "الواي فاي والشبكات", sub: "الاتصال الآن وسلّم الجودة من جهازك إلى الإنترنت", icon: "wifi",
-    async load() { return settle(api("/api/net?range=" + state.range), api("/api/net-fix")); },
-    render([d, fx]) {
+    title: "الواي فاي والشبكات", sub: "الاتصال الآن وسلّم الجودة والمحيط والأمان", icon: "wifi",
+    async load() { return settle(api("/api/net?range=" + state.range), api("/api/net-fix"), api("/api/net-scan"), api("/api/net-sec")); },
+    render([d, fx, air, sec]) {
       if (!d) return nodata("بيانات الشبكة");
       const old = d.lastAge != null && d.lastAge > 180, sc = d.score;
       let out = panel(d.live?.wifi?.iface || d.live?.primary?.desc || "الاتصال الآن", netNow(d), { cls: "c8", meta: old ? staleTag(d.lastAge) : "" });
@@ -1176,6 +1271,13 @@ Object.assign(PAGES, {
       out += panel("فقد الحزم", `<div id="nLoss" class="grow"></div>${legend([["var(--warn)", "إلى الراوتر"], ["var(--bad)", "إلى الإنترنت"]])}`, { cls: "c6" });
       out += panel("إحصاءات الفترة", netStats(d.stats || {}), { cls: "c4" });
       out += panel("المحوّلات", netAdapters(d.live?.adapters), { cls: "c8" });
+      out += panel("المحيط وطيف القنوات", netAir(air), { cls: "c8", meta: "قراءة فقط" });
+      out += panel("ازدحام القنوات", netCongestion(air), { cls: "c4" });
+      out += panel("الشبكات المجاورة", netNeighbors(air), { cls: "c12" });
+      out += panel("فحص الأمان", netSecPanel(sec), { cls: "c6", meta: "قراءة فقط" });
+      out += panel("الشبكات المحفوظة", netProfiles(sec), { cls: "c6" });
+      out += panel("الأجهزة على الشبكة", netDevices(sec), { cls: "c6" });
+      out += panel("المنافذ المفتوحة للشبكة", netListeners(sec), { cls: "c6" });
       return out;
     },
     after([d]) {
