@@ -169,3 +169,12 @@ dialog.dlg p{margin-bottom:var(--s4);line-height:1.7}.dlg-act{display:flex;gap:v
 .ask-facts{display:grid;gap:8px;margin:0;padding:0;list-style:none}
 .ask-facts li{display:flex;gap:10px;align-items:center;justify-content:space-between}
 .ask-facts span{overflow-wrap:anywhere}
+/* صفحة الشبكة: سلّم الجودة من جهازك إلى الإنترنت، درجة لكل قفزة وخط يصل بينها (يتّجه مع RTL بالخصائص المنطقية) */
+.ladder{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s4)}
+.ladder .step{position:relative;background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-block-start:4px solid var(--ink3);border-radius:var(--r-lg);padding:var(--s3) var(--s4);display:flex;flex-direction:column;gap:6px;min-width:0}
+.ladder .step.ok{border-block-start-color:var(--ok)}.ladder .step.warn{border-block-start-color:var(--warn)}.ladder .step.bad{border-block-start-color:var(--bad)}
+.ladder .step:not(:last-child)::after{content:"";position:absolute;inset-inline-end:calc(-1 * var(--s4));top:50%;width:var(--s4);height:2px;background:var(--line2)}
+.ladder .sn{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);font-size:14px;color:var(--ink2)}
+.ladder .sv{font-size:24px;font-weight:700;line-height:1.2}
+.ladder .ss{font-size:14px;color:var(--ink3);min-height:1.4em}
+@media (max-width:760px){.ladder{grid-template-columns:1fr 1fr}.ladder .step::after{display:none}}

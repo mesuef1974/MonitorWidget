@@ -419,7 +419,7 @@ def prune_if_due():
 RETENTION = {
     "samples": ("ts", 400, None), "events": ("ts", 400, None),
     "procs": ("ts", 14, None), "gpu": ("ts", 30, None), "gpu_procs": ("ts", 7, None), "igpu": ("ts", 30, None),
-    "cpu_top": ("ts", 3, None), "power_samples": ("ts", 30, None), "dirsize": ("ts", 60, None),
+    "cpu_top": ("ts", 3, None), "net_samples": ("ts", 30, None), "power_samples": ("ts", 30, None), "dirsize": ("ts", 60, None),
     "job_runs": ("ts", 180, None), "space_runs": ("ts", 365, None), "trims": ("ts", 365, None),
     "cleanup_runs": ("ts", 365, None),
     "ask_turns": ("ts", 30, None),

@@ -775,7 +775,7 @@ const ui = { ioDev: "disk0", evOff: 0, evSev: "", evQ: "", runOff: 0, dbTable: "
 // حالة الصفحة في الرابط (البند ج): المدى الزمني ومرشّحات الصفحات تُقرأ من #/صفحة?… عند الدخول وتُكتب إليه عند كل تغيير (replaceState فلا تتراكم في السجل)،
 // فيصلح الرابط للنسخ والعودة؛ المدى يبقى عبر الصفحات ما لم يحدّده الرابط، وبقية المرشّحات خاصة بصفحتها فتعود إلى الافتراضي حين تغيب
 const num = v => /^\d{1,6}$/.test(v) ? +v : null;
-const RANGED = ["mem", "gpu", "wsl", "power", "io", "history"];   // الصفحات التي يُطلب بياناتها بالمدى الزمني (رقائق المدى)
+const RANGED = ["mem", "gpu", "wsl", "power", "io", "history", "net"];   // الصفحات التي يُطلب بياناتها بالمدى الزمني (رقائق المدى)
 const URLSTATE = [   // [مفتاح الرابط، الكائن، الحقل، الافتراضي، المدقّق: يعيد القيمة الصالحة أو null، الصفحات التي يُكتب فيها]
   ["range", state, "range", "24h", v => RANGES.some(([k]) => k === v) ? v : null, RANGED],
   ["dev", ui, "ioDev", "disk0", v => /^[\w:.-]{1,64}$/.test(v) ? v : null, ["io"]],
@@ -1064,9 +1064,72 @@ document.addEventListener("click", async e => {
   else if (t.dataset.job) { if (await confirmDlg(`تشغيل المهمة «${t.dataset.job}» الآن؟`, "شغّل")) act(() => post("/api/jobs/run", { name: t.dataset.job }), "بدأ التشغيل"); }
 });
 
+/* ───────── الواي فاي والشبكات (الدفعة أ: الحالة الحية وسلّم الجودة والسجل) ───────── */
+Object.assign(ICON, { wifi: '<path d="M2 8.800a15 15 0 0 1 20 0M5 12.500a10 10 0 0 1 14 0M8.500 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.500" r="1"/>' });
+const msQ = v => v == null ? '<span class="note">—</span>' : Q(v, "ms", v < 10 ? 1 : 0);
+const STEP_TXT = { ok: "سليم", warn: "انتبه", bad: "مشكلة", none: "لا قياس" };
+function netLadder(d) {
+  const w = d.live?.wifi, pa = d.live?.primary, L = d.ladder || [];
+  const me = `<div class="step ok" role="listitem"><span class="sn">جهازك</span><span class="sv">${w ? Q(w.signal, "%") : pa ? esc(pa.type) : "—"}</span><span class="ss">${w ? `إشارة · ${Q(w.rssi, "dBm")}` : pa ? "اتصال سلكي" : "غير متصل"}</span></div>`;
+  const step = s => `<div class="step ${esc(s.state)}" role="listitem" aria-label="${esc(s.name)}: ${STEP_TXT[s.state] || ""}"><span class="sn">${s.key === "dns" ? '<bdi dir="ltr">DNS</bdi>' : esc(s.name)} <span class="tag ${s.state === "none" ? "" : esc(s.state)}">${STEP_TXT[s.state] || ""}</span></span><span class="sv">${msQ(s.ms)}</span><span class="ss">${s.loss != null ? `فقد ${Q(s.loss, "%", s.loss < 1 && s.loss > 0 ? 1 : 0)}` : ""}${s.jit != null ? ` · تذبذب ${Q(s.jit, "ms", 1)}` : ""}${s.key === "dns" ? "زمن الاستعلام" : ""}</span></div>`;
+  const first = L.find(s => s.state === "bad") || L.find(s => s.state === "warn");
+  const where = !L.length ? "لم يبدأ القياس بعد: يكتمل أول صف خلال دقيقة من تشغيل الوكيل." : !first ? "كل الدرجات سليمة: لا اختناق بين جهازك والإنترنت." : first.key === "gw" ? "الاختناق عند الدرجة الأولى: الواي فاي نفسه (الإشارة أو التداخل) لا المزوّد." : first.key === "dns" ? "الراوتر سليم والاختناق في خادم DNS: الصفحات تتأخر في البدء لا في التنزيل." : "الراوتر سليم والاختناق بعده: عند مزوّد الخدمة أو خطّه.";
+  return `<div class="ladder" role="list" aria-label="سلّم الجودة من جهازك إلى الإنترنت">${me}${L.map(step).join("")}</div><p class="note">${where}</p>`;
+}
+function netNow(d) {
+  const w = d.live?.wifi, pa = d.live?.primary, l = d.last || {};
+  const pills = w ? [
+    `<span class="tag">الشبكة <bdi dir="ltr">${esc(w.ssid)}</bdi></span>`, w.band ? `<span class="tag"><bdi dir="ltr">${esc(w.band)}</bdi> · قناة ${Q(w.channel)}</span>` : "",
+    `<span class="tag"><bdi dir="ltr">${esc(w.phy)}</bdi>${w.gen ? ` · <bdi dir="ltr">${esc(w.gen)}</bdi>` : ""}</span>`,
+    `<span class="tag ${w.weak ? "bad" : ""}"><bdi dir="ltr">${esc(w.auth)}</bdi> · <bdi dir="ltr">${esc(w.cipher)}</bdi></span>`,
+    `<span class="tag">الربط ${Q(w.rxMbps, "Mbps")}</span>`] : [pa ? `<span class="tag">${esc(pa.name)}</span>` : `<span class="tag bad">غير متصل</span>`];
+  if (pa) pills.push(`<span class="tag">IP <bdi dir="ltr">${esc(pa.ipv4[0] || "—")}</bdi></span>`, `<span class="tag">الراوتر <bdi dir="ltr">${esc(pa.gateway[0] || "—")}</bdi></span>`, `<span class="tag"><bdi dir="ltr">DNS ${esc(pa.dns.join(" · ") || "—")}</bdi></span>`);
+  const lv = d.live || {}, sub = lv.downBps != null ? `<bdi dir="ltr">↓ ${esc(rate(lv.downBps))} · ↑ ${esc(rate(lv.upBps))}</bdi>` : "";
+  return `<div class="pill-row">${pills.join("")}</div><div class="gauges">${gauge({ value: w ? w.signal : null, label: "قوة الإشارة", sub: w ? `<bdi dir="ltr">${nf(w.rssi)} dBm</bdi>` : "سلكي أو غير متصل", warn: 101, bad: 101 })}${gauge({ value: l.gw_ms, label: "الراوتر", unit: "ms", max: 100, warn: 20, bad: 60, decimals: l.gw_ms < 10 ? 1 : 0, sub: l.gw_loss != null ? `فقد ${Q(l.gw_loss, "%")}` : "" })}${gauge({ value: l.inet_ms, label: "الإنترنت", unit: "ms", max: 200, warn: 40, bad: 100, decimals: l.inet_ms < 10 ? 1 : 0, sub: l.dns_ms != null ? `<bdi dir="ltr">DNS ${nf(l.dns_ms, 0)} ms</bdi>` : "" })}${gauge({ value: d.score, label: "درجة الجودة", unit: "من 100", warn: 101, bad: 101, sub })}</div>`;
+}
+function netAdapters(ads) {
+  const up = (ads || []).filter(a => a.up), down = (ads || []).length - up.length;
+  const rows = up.map(a => `<tr><td translate="no">${esc(a.name)}<div class="note" translate="no">${esc(a.desc)}</div></td><td>${esc(a.type)}</td><td><bdi dir="ltr">${esc(a.ipv4.join(", ") || "—")}</bdi></td><td><bdi dir="ltr">${esc(a.gateway.join(", ") || "—")}</bdi></td><td><bdi dir="ltr">${esc(a.dns.join(", ") || "—")}</bdi></td><td class="n">${a.linkMbps ? Q(a.linkMbps, "Mbps") : "—"}</td></tr>`).join("");
+  return `<table class="tbl"><thead><tr><th>المحوّل</th><th>النوع</th><th>العنوان</th><th>الراوتر</th><th><bdi dir="ltr">DNS</bdi></th><th class="n">الربط</th></tr></thead><tbody>${rows || '<tr><td colspan="6" class="empty">لا محوّل متصل</td></tr>'}</tbody></table>${down ? `<p class="note">${arN(down, "محوّل واحد غير متصل مخفي", "محوّلان غير متصلين مخفيان", "محوّلات غير متصلة مخفية", "محوّلًا غير متصل مخفيًا")}.</p>` : ""}`;
+}
+function netStats(st) {
+  const pct = v => v == null ? "—" : Q(v, "%", v < 1 && v > 0 ? 1 : 0), bps = v => v == null ? "—" : `<bdi dir="ltr" class="q">${rate(v)}</bdi>`;
+  const R = [["الراوتر", st.gw_ms, msQ], ["التذبذب", st.gw_jit, msQ], ['<bdi dir="ltr">DNS</bdi>', st.dns_ms, msQ], ["الإنترنت", st.inet_ms, msQ], ["فقد الراوتر", st.gw_loss, pct], ["التنزيل", st.down_bps, bps], ["الرفع", st.up_bps, bps]];
+  return `<table class="tbl"><thead><tr><th>المقياس</th><th class="n">المتوسط</th><th class="n">P95</th><th class="n">الأعلى</th></tr></thead><tbody>${R.map(([l, x, f]) => `<tr><td>${l}</td><td class="n">${f(x?.avg)}</td><td class="n">${f(x?.p95)}</td><td class="n">${f(x?.max)}</td></tr>`).join("")}</tbody></table>`;
+}
+Object.assign(PAGES, {
+  net: {
+    title: "الواي فاي والشبكات", sub: "الاتصال الآن وسلّم الجودة من جهازك إلى الإنترنت", icon: "wifi",
+    async load() { return settle(api("/api/net?range=" + state.range)); },
+    render([d]) {
+      if (!d) return nodata("بيانات الشبكة");
+      const old = d.lastAge != null && d.lastAge > 180, sc = d.score;
+      let out = panel(d.live?.wifi?.iface || d.live?.primary?.desc || "الاتصال الآن", netNow(d), { cls: "c8", meta: old ? staleTag(d.lastAge) : "" });
+      out += panel("التقييم", `<div class="pill-row">${sc == null ? '<span class="tag">لا قياس بعد</span>' : `<span class="tag ${sc >= 85 ? "ok" : sc >= 60 ? "warn" : "bad"}">${sc >= 85 ? "اتصال ممتاز" : sc >= 60 ? "فيه ملاحظات" : "يحتاج تدخّلًا"}</span>`}${d.outages ? `<span class="tag warn">${arN(d.outages, "انقطاع واحد", "انقطاعان", "انقطاعات", "انقطاعًا")}</span>` : ""}</div><div class="list">${(d.notes || []).map(n => `<div class="li"><span class="t"><span class="tag ${esc(n.lvl === "info" ? "" : n.lvl)}">${{ bad: "مهم", warn: "انتبه", info: "للعلم", ok: "سليم" }[n.lvl] || ""}</span> ${esc(n.text)}</span></div>`).join("")}</div>${(d.scoreWhy || []).length ? `<p class="note">الخصم: ${esc(d.scoreWhy.join("، "))}</p>` : ""}`, { cls: "c4" });
+      out += panel("سلّم الجودة", netLadder(d), { cls: "c12", meta: rangeChips() });
+      out += panel("زمن الاستجابة", `<div id="nLat" class="grow"></div>${legend([["var(--accent)", "الراوتر"], ["var(--violet)", "DNS"], ["var(--accent2)", "الإنترنت"]])}`, { cls: "c8" });
+      out += panel("قوة الإشارة", `<div id="nSig" class="grow"></div>`, { cls: "c4" });
+      out += panel("حركة البيانات", `<div id="nTr" class="grow"></div>${legend([["var(--accent2)", "تنزيل"], ["var(--violet)", "رفع"]])}`, { cls: "c6" });
+      out += panel("فقد الحزم", `<div id="nLoss" class="grow"></div>${legend([["var(--warn)", "إلى الراوتر"], ["var(--bad)", "إلى الإنترنت"]])}`, { cls: "c6" });
+      out += panel("إحصاءات الفترة", netStats(d.stats || {}), { cls: "c4" });
+      out += panel("المحوّلات", netAdapters(d.live?.adapters), { cls: "c8" });
+      return out;
+    },
+    after([d]) {
+      if (!d || !d.series?.ts?.length) return;
+      const s = d.series, ix = compact(s.ts, 200), p = a => ix.map(i => a[i]), t = p(s.ts);
+      const draw = (id, series, opts) => { const el = $("#" + id); if (el) chart(el, { t, series, height: 180, ...opts }); };
+      const msF = v => nf(v, v < 10 ? 1 : 0) + " ms";
+      draw("nLat", [{ id: "nlg", name: "الراوتر", color: "var(--accent)", v: p(s.gw_ms), fmt: msF }, { id: "nld", name: "DNS", color: "var(--violet)", v: p(s.dns_ms), fmt: msF, fill: false }, { id: "nli", name: "الإنترنت", color: "var(--accent2)", v: p(s.inet_ms), fmt: msF, fill: false }], { min: 0, yFmt: v => nf(v) + "ms", height: 220 });
+      draw("nSig", [{ id: "nsg", name: "الإشارة", color: "var(--accent)", v: p(s.signal), fmt: v => nf(v) + "%" }], { min: 0, max: 100, yFmt: v => nf(v) + "%", height: 220 });
+      draw("nTr", [{ id: "ntd", name: "تنزيل", color: "var(--accent2)", v: p(s.down_bps), fmt: rate }, { id: "ntu", name: "رفع", color: "var(--violet)", v: p(s.up_bps), fmt: rate, fill: false }], { min: 0, yFmt: v => v >= 1048576 ? nf(v / 1048576, 1) + "M" : v >= 1024 ? nf(v / 1024, 0) + "K" : nf(v, 0) });
+      draw("nLoss", [{ id: "nfg", name: "إلى الراوتر", color: "var(--warn)", v: p(s.gw_loss), fmt: v => nf(v, 1) + "%" }, { id: "nfi", name: "إلى الإنترنت", color: "var(--bad)", v: p(s.inet_loss), fmt: v => nf(v) + "%", fill: false }], { min: 0, max: 100, yFmt: v => nf(v) + "%" });
+    }
+  }
+});
 const NAV = [
   ["نظرة", [["overview", "نظرة عامة"], ["health", "صحة الجهاز"]]],
-  ["الأداء", [["procs", "العمليات والمعالج"], ["mem", "الذاكرة"], ["gpu", "الرسوميات"], ["wsl", "WSL و\u00a0Docker"], ["power", "الطاقة والحرارة"]]],
+  ["الأداء", [["procs", "العمليات والمعالج"], ["mem", "الذاكرة"], ["gpu", "الرسوميات"], ["wsl", "WSL و\u00a0Docker"], ["power", "الطاقة والحرارة"], ["net", "الواي فاي والشبكات"]]],
   ["الصيانة", [["space", "المساحة وتنظيفها"], ["startup", "بدء التشغيل"], ["automation", "الأتمتة"]]],
   ["الإعدادات", [["ctrl", "التحكم"]]]   // «السجل» و«القاعدة» خارج القائمة بقرار المالك 10/11/2026، و«اسأل المرصد» و«حركة القرص» بالبند 31 من المجلس 19/11 (شبه معدومة الفتح)؛ روابطها في صفحة التحكم
 ];

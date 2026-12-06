@@ -68,6 +68,7 @@ jobs:
           python -X utf8 -B tests/battwatch_check.py
           python -X utf8 -B tests/sleepwatch_check.py
           python -X utf8 -B tests/portwatch_check.py
+          python -X utf8 -B tests/netwatch_check.py
           python -X utf8 -B tests/collector_writers_check.py
           python -X utf8 -B tests/check_all.py
 
