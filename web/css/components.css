@@ -178,3 +178,15 @@ dialog.dlg p{margin-bottom:var(--s4);line-height:1.7}.dlg-act{display:flex;gap:v
 .ladder .sv{font-size:24px;font-weight:700;line-height:1.2}
 .ladder .ss{font-size:14px;color:var(--ink3);min-height:1.4em}
 @media (max-width:760px){.ladder{grid-template-columns:1fr 1fr}.ladder .step::after{display:none}}
+/* صفحة الشبكة (الدفعة ج): طيف القنوات، منحنى لكل شبكة مجاورة؛ المحور الترددي من اليسار إلى اليمين دائمًا والتسميات فوق القمم */
+h3.sub{font-size:15px;color:var(--ink2);margin:var(--s3) 0 var(--s1)}
+.spec{position:relative;padding-left:40px;margin-block-end:4px}
+.spec .plot{position:relative}
+.spec svg{display:block;width:100%;overflow:visible}
+.spec .grid line{stroke:var(--grid);stroke-width:1;vector-effect:non-scaling-stroke}
+.spec .yl,.spec .xl{position:absolute;font:12px var(--f-num);color:var(--ink3);pointer-events:none}
+.spec .yl{left:-40px;width:34px;text-align:right;transform:translateY(-50%)}
+.spec .xl{bottom:0;transform:translateX(-50%)}
+.spec .sl{position:absolute;transform:translate(-50%,-115%);font-size:12px;color:var(--ink2);white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis;pointer-events:none;background:color-mix(in srgb,var(--panel) 80%,transparent);padding:0 4px;border-radius:4px}
+.spec .sl.mine{color:var(--accent-text);font-weight:700}
+.spec .sx{text-align:end;margin-top:4px}
