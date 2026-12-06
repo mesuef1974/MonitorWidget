@@ -767,7 +767,7 @@ def overview():
     grew = [x for x in items if x["delta"] and x["delta"] >= 0.3]
     return {"free": round(free[0], 1) if free else None, "hist": hist, "drops": drops, "items": items,
             "ts": (int(max(v[2] for kk, v in LV.items() if kk in TARGETS)) if any(kk in TARGETS for kk in LV) else (snaps[0] if snaps else None)), "since": oldts, "culprit": max(grew, key=lambda x: x["delta"])["key"] if grew else None,
-            "running": state["running"], "auto": get_auto(), "autoGate": auto_gate(), "recoverableMB": rec, "runs": runs, "dockerMB": (LV.get("dockercache_mb") or (None,))[0], "agent": _agent_status(), "lockedMB": _rc.get("locked", {}), "winold": winold_status(), "elevated": {k: elevated_state(k) for k in ELEVATED}, "bulk": list(BULK), "extra": list(EXTRA), "labels": KIND_LABEL, "volume": volume, "extras": _extras_overview(),
+            "running": state["running"], "auto": get_auto(), "autoGate": auto_gate(), "recoverableMB": rec, "runs": runs, "dockerMB": (LV.get("dockercache_mb") or (None,))[0], "agent": _agent_status(), "lockedMB": _rc.get("locked", {}), "winold": winold_status(), "elevated": {k: elevated_state(k) for k in ELEVATED if not k.startswith("net")}, "bulk": list(BULK), "extra": list(EXTRA), "labels": KIND_LABEL, "volume": volume, "extras": _extras_overview(),
             "drives": drives(), "dvol": {d["letter"]: drive_overview(d["letter"]) for d in drives() if d["letter"] != "C"}}
 
 
@@ -984,7 +984,8 @@ def _winold_task_ready():
 
 # ---------------- fixed elevated cleanup tasks (wintemp / swdist / dism): the server never runs them itself.
 # The owner registers the tasks once with the protected installer, and switches each kind on/off here (setting "space.elevated").
-ELEVATED = ("wintemp", "swdist", "dism", "winold", "dwm")   # dwm: مفتاحه في صفحة الرسوميات (gpupurge)
+# dwm: مفتاحه في صفحة الرسوميات (gpupurge)؛ net*: صيانة الشبكة، مفاتيحها في صفحة الشبكة (netfix) لا في صفحة المساحة
+ELEVATED = ("wintemp", "swdist", "dism", "winold", "dwm", "netdns", "netrenew", "netadapter", "netreset")
 _etask = {}   # task name -> {"t", "ok", "why"} cached 60 s
 
 
