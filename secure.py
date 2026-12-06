@@ -37,7 +37,10 @@ WINOLD_RESULT = os.path.join(OUT, "winold_result.json")
 # fixed elevated cleanup tasks (wintemp / swdist / dism): the limited server only triggers them and reads the result file
 # dwm: إعادة تشغيل مدير سطح المكتب لتحرير ذاكرة الرسوميات المشتركة (gpu_dwm_restart.ps1؛ يطلبها gpupurge بتأكيد المالك)
 CLEAN_TASKS = {"wintemp": "MonitorWidget-Clean-WinTemp", "swdist": "MonitorWidget-Clean-SwDist", "dism": "MonitorWidget-Clean-Dism",
-               "dwm": "MonitorWidget-Gpu-Dwm"}
+               "dwm": "MonitorWidget-Gpu-Dwm",
+               # صيانة الشبكة (net_maint.ps1): نوع واحد مثبَّت في وسيطة كل مهمة، والمحوّل يختاره السكربت لا الخادم
+               "netdns": "MonitorWidget-Net-Dns", "netrenew": "MonitorWidget-Net-Renew", "netadapter": "MonitorWidget-Net-Adapter",
+               "netreset": "MonitorWidget-Net-Reset"}
 CLEAN_SCRIPT = os.path.join(BIN, "elevated_clean.ps1")
 # الكانس (Invoke-OrphanReaper.ps1 من MachineCare) يُنهي شلات المستخدم الخاملة فلا يحتاج صلاحية مسؤول. الخادم المرتفع لا يشغّل
 # نسخة مجلد المستخدم بصلاحيته؛ يطلق مهمتين ثابتتين بصلاحية محدودة (Limited) يسجّلهما المثبّت المحمي، بوضع مثبَّت في وسيطهما.

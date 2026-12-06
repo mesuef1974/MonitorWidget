@@ -1,0 +1,12 @@
+{"diag": {"running": false, "ts": 1796563974, "err": null,
+  "steps": [{"key": "adapter", "name": "المحوّل", "state": "ok", "text": "Wi-Fi · إشارة 82%"},
+            {"key": "gw", "name": "الراوتر", "state": "ok", "text": "2.0 ms · فقد 0%"},
+            {"key": "dns", "name": "DNS", "state": "bad", "text": "خادم المحوّل 192.168.100.1 لا يجيب، و1.1.1.1 يجيب في 18 ms"},
+            {"key": "inet", "name": "الإنترنت", "state": "ok", "text": "21 ms · فقد 0%"}],
+  "verdict": {"state": "bad", "title": "DNS لا يعمل والحزم تمر", "detail": "الإنترنت يجيب لكن لا خادم DNS يجيب، حتى العام: قد تكون طبقة الشبكة في ويندوز تالفة (برنامج VPN أو جدار حماية). امسح ذاكرة DNS، فإن بقي فأعد ضبط Winsock.", "fix": "dns"}},
+ "maint": {"running": false, "key": "dns", "ts": 1796563900, "ok": true, "text": "مُسحت ذاكرة DNS (214 مدخلًا)", "err": null,
+           "before": {"gw": 2.0, "dns": null, "inet": 21.0, "online": true}, "after": {"gw": 1.0, "dns": 9.0, "inet": 20.0, "online": true}, "rebootRequired": false},
+ "tools": [{"key": "dns", "label": "مسح ذاكرة DNS", "on": true, "ready": true, "why": null, "task": "MonitorWidget-Net-Dns"},
+           {"key": "renew", "label": "تجديد عنوان IP", "on": true, "ready": true, "why": null, "task": "MonitorWidget-Net-Renew"},
+           {"key": "adapter", "label": "إعادة تشغيل المحوّل", "on": true, "ready": true, "why": null, "task": "MonitorWidget-Net-Adapter"},
+           {"key": "reset", "label": "إعادة ضبط Winsock وTCP/IP", "on": false, "ready": true, "why": null, "task": "MonitorWidget-Net-Reset"}]}

@@ -356,7 +356,7 @@ const confirmDlg = (text, okLabel = "تأكيد", danger = false) => new Promise
 });
 const ERR_AR = { "not allowed": "غير مسموح", "update task": "مهمة تحديث؛ تعطيلها يوقف تحديثات الأمن فلا يُعطَّل من هنا", "job running": "المهمة تعمل الآن؛ انتظر انتهاءها ثم أعد المحاولة", "bad name": "اسم غير صالح", "bad action": "إجراء غير صالح", "bad tier": "مستوى غير صالح", confirm_required: "يلزم تأكيد العملية", "bad params": "معاملات غير صالحة", protected: "عملية محمية لا تُغلق من هنا", not_found: "العملية لم تعد موجودة", name_mismatch: "تبدّلت العملية على هذا المعرّف؛ حدّث الصفحة", created_mismatch: "أُعيد استعمال هذا المعرّف لعملية أحدث؛ حدّث الصفحة", not_owner: "عملية نظام أو خدمة لا يملكها المستخدم؛ لا تُغلق من هنا", access_denied: "عملية محمية تعذّر فتحها؛ أغلقها من مدير المهام إن لزم",
   candidates_changed: "تغيّرت الملفات المرشّحة للحذف منذ المعاينة؛ أعد المعاينة", "seen_mb required": "عاين أولاً قبل التنفيذ", "a manual cleanup is already running": "تنظيف يدوي يعمل الآن", "clean already running": "تنظيف آخر يعمل الآن",
-  "gpu purge already running": "تفريغ ذاكرة الشاشة يعمل الآن", unauthorized: "انتهت الجلسة", "bad origin": "مصدر الطلب غير مسموح" };
+  "gpu purge already running": "تفريغ ذاكرة الشاشة يعمل الآن", "net diagnose already running": "تشخيص آخر يعمل الآن", "net maint already running": "إجراء صيانة آخر يعمل الآن", unauthorized: "انتهت الجلسة", "bad origin": "مصدر الطلب غير مسموح" };
 // confirmed: المستدعي عرض على المالك حوار تأكيد لهذا الفعل بعينه قبل الطلب، فيُعاد الطلب برمز 428 مباشرة.
 // بدونه لا يُعاد الطلب آليًّا أبدًا: الخادم طلب تأكيدًا لفعل هدّام، فيرى المالك حوارًا أولًا، وإن رفضه لا يُرسل الرمز
 async function post(path, body, confirmed = false) {
@@ -1060,6 +1060,9 @@ document.addEventListener("click", async e => {
   else if (t.dataset.widget) { const show = t.getAttribute("aria-checked") !== "true"; act(() => post("/api/widget", { show }), show ? "أُظهر الويدجت" : "أُخفي الويدجت"); }
   else if (t.dataset.maint) { const on = t.getAttribute("aria-checked") === "true"; act(() => post("/api/maintenance", { on: !on }), "حُدّث وضع الصيانة"); }
   else if (t.dataset.gpupurge) { if (await confirmDlg("تفريغ ذاكرة كروت الشاشة الآن؟ تُخرَج نماذج الذكاء المحلية (LM Studio وOllama) من كل الكروت، ولا يُنهى أي برنامج.", "فرّغ")) gpuPurge(); }
+  else if (t.dataset.netdiag) { netDiag(); }
+  else if (t.dataset.netfix) { netFix(t.dataset.netfix); }
+  else if (t.dataset.netsw) { const on = t.getAttribute("aria-checked") !== "true"; act(() => post("/api/space", { action: "elevated", kind: "net" + t.dataset.netsw, on }), "حُفظ"); }
   else if (t.dataset.gpudwm) { const on = t.getAttribute("aria-checked") !== "true"; act(() => post("/api/space", { action: "elevated", kind: "dwm", on }), "حُفظ"); }
   else if (t.dataset.job) { if (await confirmDlg(`تشغيل المهمة «${t.dataset.job}» الآن؟`, "شغّل")) act(() => post("/api/jobs/run", { name: t.dataset.job }), "بدأ التشغيل"); }
 });
@@ -1097,16 +1100,76 @@ function netStats(st) {
   const R = [["الراوتر", st.gw_ms, msQ], ["التذبذب", st.gw_jit, msQ], ['<bdi dir="ltr">DNS</bdi>', st.dns_ms, msQ], ["الإنترنت", st.inet_ms, msQ], ["فقد الراوتر", st.gw_loss, pct], ["التنزيل", st.down_bps, bps], ["الرفع", st.up_bps, bps]];
   return `<table class="tbl"><thead><tr><th>المقياس</th><th class="n">المتوسط</th><th class="n">P95</th><th class="n">الأعلى</th></tr></thead><tbody>${R.map(([l, x, f]) => `<tr><td>${l}</td><td class="n">${f(x?.avg)}</td><td class="n">${f(x?.p95)}</td><td class="n">${f(x?.max)}</td></tr>`).join("")}</tbody></table>`;
 }
+/* الدفعة ب: المُشخِّص بخطوة واحدة وأدوات الصيانة (مهام مرتفعة ثابتة بمفتاح المالك وتأكيد) */
+const NET_FIX_TXT = { dns: "مسح ذاكرة DNS", renew: "تجديد عنوان IP", adapter: "إعادة تشغيل المحوّل", reset: "إعادة ضبط Winsock وTCP/IP" };
+const NET_FIX_HELP = {
+  dns: "يمسح أسماء المواقع المحفوظة فتُطلب من جديد. لا يقطع الاتصال.",
+  renew: "يحرّر عنوان المحوّل ويطلب عنوانًا جديدًا من الراوتر. ينقطع الاتصال ثوانيَ.",
+  adapter: "يعطّل محوّل الشبكة ثم يفعّله. ينقطع الاتصال بين 10 و30 ثانية.",
+  reset: "يعيد طبقة الشبكة في ويندوز إلى الافتراضي. لا يسري إلا بعد إعادة تشغيل الجهاز."
+};
+const NET_FIX_CONFIRM = {
+  dns: ["مسح ذاكرة DNS المؤقتة؟ لا ينقطع الاتصال.", "امسح", false],
+  renew: ["تجديد عنوان IP؟ ينقطع الاتصال بالشبكة ثوانيَ، وتتوقف التنزيلات والمكالمات الجارية لحظة.", "جدّد", true],
+  adapter: ["إعادة تشغيل محوّل الشبكة؟ ينقطع الاتصال بين 10 و30 ثانية، وتنقطع المكالمات والجلسات البعيدة الجارية.", "أعد التشغيل", true],
+  reset: ["إعادة ضبط Winsock وTCP/IP؟ تُمسح إعدادات الشبكة المخصّصة: العناوين وخوادم DNS الثابتة تعود تلقائية، وقد يلزم إعادة تثبيت برامج VPN وجدران الحماية. لا يسري إلا بعد إعادة تشغيل الجهاز، ولا تراجع عنه.", "أعد الضبط", true]
+};
+// النص المختلط (أسماء محوّلات وعناوين وأزمنة لاتينية داخل جملة عربية): كل مقطع لاتيني في عزل اتجاه واحد
+const ltr = s => String(s ?? "").split(/([A-Za-z0-9][\w.:\/%-]*(?: [A-Za-z0-9][\w.:\/%-]*)*)/).map((p, i) => i % 2 ? `<bdi dir="ltr">${esc(p)}</bdi>` : esc(p)).join("");
+const DIAG_TAG = { ok: "سليم", warn: "انتبه", bad: "مشكلة" };
+function netDiagPanel(fx) {
+  const g = fx?.diag || {}, v = g.verdict;
+  const btn = `<button class="btn primary" data-netdiag="1"${g.running ? " disabled" : ""}>${g.running ? "يُشخِّص…" : g.ts ? "شخّص مرة أخرى" : "شخّص الآن"}</button>`;
+  if (g.running) return `<p class="note">يقيس المحوّل والراوتر و<bdi dir="ltr">DNS</bdi> والإنترنت… ثوانٍ قليلة.</p><div class="pill-row">${btn}</div>`;
+  if (!g.ts) return `<p class="note">يمشي السلسلة من جهازك إلى الإنترنت حلقةً حلقة ويحدد أول حلقة مكسورة، ببضع حزم فقط.</p><div class="pill-row">${btn}</div>`;
+  if (g.err || !v) return `<p class="note">تعذّر التشخيص: ${ltr(g.err || "")}</p><div class="pill-row">${btn}</div>`;
+  const tool = v.fix ? (fx.tools || []).find(t => t.key === v.fix) : null, busy = !!fx.maint?.running;
+  const steps = (g.steps || []).map(s => `<div class="li"><span class="t"><span class="tag ${esc(s.state)}">${DIAG_TAG[s.state] || ""}</span> ${s.key === "dns" ? '<bdi dir="ltr">DNS</bdi>' : esc(s.name)}</span><span class="d">${ltr(s.text)}</span></div>`).join("");
+  return `<div class="pill-row"><span class="tag ${esc(v.state)}">${ltr(v.title)}</span><span class="note">عند <bdi dir="ltr">${hhmm(g.ts)}</bdi></span></div><p>${ltr(v.detail)}</p><div class="list">${steps}</div><div class="pill-row">${btn}${tool ? `<button class="btn" data-netfix="${esc(tool.key)}"${tool.on && tool.ready && !busy ? "" : " disabled"} title="${esc(NET_FIX_HELP[tool.key])}">${ltr(NET_FIX_TXT[tool.key])}</button>` : ""}</div>`;
+}
+const qms = v => v == null ? "—" : `${nf(v, v < 10 ? 1 : 0)} ms`;
+function netMaintPanel(fx) {
+  const m = fx?.maint || {}, tools = fx?.tools || [];
+  if (!tools.length) return `<div class="empty">تعذّرت قراءة أدوات الصيانة</div>`;
+  const ba = m.before && m.after ? ` · الإنترنت قبل وبعد: <bdi dir="ltr">${qms(m.before.inet)}</bdi> ← <bdi dir="ltr">${qms(m.after.inet)}</bdi>` : "";
+  const last = m.running ? `<p class="note">يعمل الآن: ${ltr(NET_FIX_TXT[m.key] || "")}…</p>`
+    : m.ts ? `<p class="note">آخر إجراء${m.key ? ` «${ltr(NET_FIX_TXT[m.key])}»` : ""} عند <bdi dir="ltr">${hhmm(m.ts)}</bdi>: <span class="tag ${m.ok ? "ok" : "bad"}">${m.ok ? "نجح" : "تعذّر"}</span> ${ltr(m.ok ? m.text || "" : m.err || "")}${m.rebootRequired ? ' <span class="tag warn">أعد تشغيل الجهاز</span>' : ""}${ba}</p>` : "";
+  const rows = tools.map(t => {
+    const why = !t.on ? "معطّل بمفتاحه." : !t.ready ? (t.why || "المهمة غير مسجّلة") : "";
+    return `<div class="li"><span class="t">${ltr(t.label)}</span><span class="r">${sw(!!t.on, `data-netsw="${esc(t.key)}" title="السماح للخادم بتشغيل هذه المهمة المرتفعة"`, `السماح بـ ${t.label}`)}<button class="btn" data-netfix="${esc(t.key)}"${t.on && t.ready && !m.running ? "" : " disabled"}>نفّذ</button></span><span class="d">${esc(NET_FIX_HELP[t.key])}${why ? ` <span class="tag warn">${ltr(why)}</span>` : ""}</span></div>`;
+  }).join("");
+  return `${last}<div class="list">${rows}</div><p class="note">كل إجراء مهمة مرتفعة ثابتة تختار المحوّل بنفسها، ويُقاس السلّم قبله وبعده.</p>`;
+}
+const netPoll = async (done, n, ms) => { let p = null; for (let i = 0; i < n; i++) { await new Promise(r => setTimeout(r, ms)); try { p = await api("/api/net-fix"); } catch { } if (p && done(p)) break; } return p; };
+async function netDiag() {
+  try { await post("/api/net-diagnose", {}); } catch (e) { return toast("تعذّر: " + e.message, true); }
+  show(true);
+  const p = await netPoll(p => !p.diag?.running, 40, 700);
+  if (!p || p.diag?.running) toast("ما زال التشخيص جاريًا", true);
+  show(true);
+}
+async function netFix(key) {
+  const c = NET_FIX_CONFIRM[key];
+  if (!c || !(await confirmDlg(c[0], c[1], c[2]))) return;
+  try { await post("/api/net-maint", { kind: key }, true); } catch (e) { return toast("تعذّر: " + e.message, true); }
+  toast("بدأ: " + NET_FIX_TXT[key]); show(true);
+  const p = await netPoll(p => !p.maint?.running, 200, 1000), m = p?.maint;
+  if (!m || m.running) toast("ما زال الإجراء جاريًا؛ تظهر نتيجته في لوحة الصيانة", true);
+  else toast(m.ok ? (m.text || "تم") : "تعذّر: " + (m.err || ""), !m.ok);
+  show(true);
+}
 Object.assign(PAGES, {
   net: {
     title: "الواي فاي والشبكات", sub: "الاتصال الآن وسلّم الجودة من جهازك إلى الإنترنت", icon: "wifi",
-    async load() { return settle(api("/api/net?range=" + state.range)); },
-    render([d]) {
+    async load() { return settle(api("/api/net?range=" + state.range), api("/api/net-fix")); },
+    render([d, fx]) {
       if (!d) return nodata("بيانات الشبكة");
       const old = d.lastAge != null && d.lastAge > 180, sc = d.score;
       let out = panel(d.live?.wifi?.iface || d.live?.primary?.desc || "الاتصال الآن", netNow(d), { cls: "c8", meta: old ? staleTag(d.lastAge) : "" });
       out += panel("التقييم", `<div class="pill-row">${sc == null ? '<span class="tag">لا قياس بعد</span>' : `<span class="tag ${sc >= 85 ? "ok" : sc >= 60 ? "warn" : "bad"}">${sc >= 85 ? "اتصال ممتاز" : sc >= 60 ? "فيه ملاحظات" : "يحتاج تدخّلًا"}</span>`}${d.outages ? `<span class="tag warn">${arN(d.outages, "انقطاع واحد", "انقطاعان", "انقطاعات", "انقطاعًا")}</span>` : ""}</div><div class="list">${(d.notes || []).map(n => `<div class="li"><span class="t"><span class="tag ${esc(n.lvl === "info" ? "" : n.lvl)}">${{ bad: "مهم", warn: "انتبه", info: "للعلم", ok: "سليم" }[n.lvl] || ""}</span> ${esc(n.text)}</span></div>`).join("")}</div>${(d.scoreWhy || []).length ? `<p class="note">الخصم: ${esc(d.scoreWhy.join("، "))}</p>` : ""}`, { cls: "c4" });
       out += panel("سلّم الجودة", netLadder(d), { cls: "c12", meta: rangeChips() });
+      out += panel("المُشخِّص", netDiagPanel(fx), { cls: "c6", meta: "قراءة فقط" });
+      out += panel("الصيانة", netMaintPanel(fx), { cls: "c6", meta: "بتأكيد" });
       out += panel("زمن الاستجابة", `<div id="nLat" class="grow"></div>${legend([["var(--accent)", "الراوتر"], ["var(--violet)", "DNS"], ["var(--accent2)", "الإنترنت"]])}`, { cls: "c8" });
       out += panel("قوة الإشارة", `<div id="nSig" class="grow"></div>`, { cls: "c4" });
       out += panel("حركة البيانات", `<div id="nTr" class="grow"></div>${legend([["var(--accent2)", "تنزيل"], ["var(--violet)", "رفع"]])}`, { cls: "c6" });

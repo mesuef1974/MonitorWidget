@@ -18,6 +18,7 @@ $expected = @{
   'winold_delete.ps1' = 'D338ABDBDA50AA7D6D7FB1D4DC5DF94F48687D747304BC761B9C5BB54B5D9FAE'
   'elevated_clean.ps1' = 'BAB443DE631D2D64D0562E256D15EE41B8E723E9ED78A0776CC2D6D6C62869A3'
   'gpu_dwm_restart.ps1' = 'A3E2465CE7C3CCED2FB43FA25A3F037BE1F0E8AA5AD82DED010440B8EB9945BD'
+  'net_maint.ps1' = 'C9A1C1D4EECB2A6837940E8C60A9CDDD4BF792B3F547A677586E95D20FC90719'
   'mwsafedel.cs' = '4F1BE3F38ED35755DBF245F6EE6B81E8AEB141072C82468812E56F0F0CC0DB60'
 }
 $reaper = 'C:\Users\mesue\Documents\Scripts\MachineCare\Invoke-OrphanReaper.ps1'; $reaperHash = '8104AE8B121F55E07119E070EEB014B31581E97945A3A65EF0329BB1D66F5F25'
@@ -45,6 +46,7 @@ Copy-Item -LiteralPath (Join-Path $src 'healthprobe.ps1') -Destination (Join-Pat
 Copy-Item -LiteralPath (Join-Path $src 'winold_delete.ps1') -Destination (Join-Path $bin 'winold_delete.ps1') -Force
 Copy-Item -LiteralPath (Join-Path $src 'elevated_clean.ps1') -Destination (Join-Path $bin 'elevated_clean.ps1') -Force
 Copy-Item -LiteralPath (Join-Path $src 'gpu_dwm_restart.ps1') -Destination (Join-Path $bin 'gpu_dwm_restart.ps1') -Force
+Copy-Item -LiteralPath (Join-Path $src 'net_maint.ps1') -Destination (Join-Path $bin 'net_maint.ps1') -Force
 Copy-Item -LiteralPath (Join-Path $src 'mwsafedel.cs') -Destination (Join-Path $bin 'mwsafedel.cs') -Force
 foreach ($k in $expected.Keys) {
   if ((Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $bin $k)).Hash -ne $expected[$k]) { throw "Copied $k differs from the reviewed source" }
@@ -95,6 +97,15 @@ $gs = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBa
 $garg = "-NoProfile -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File `"$bin\gpu_dwm_restart.ps1`" -Result `"$out\clean_dwm_result.json`""
 $ga = New-ScheduledTaskAction -Execute $pwsh -Argument $garg -WorkingDirectory $bin
 Register-ScheduledTask -TaskName 'MonitorWidget-Gpu-Dwm' -Action $ga -Principal $pr -Settings $gs -Description 'On-demand dwm restart to release shared GPU memory (protected folder, fixed script)' -Force | Out-Null
+
+# 4f. network maintenance (net page): one fixed on-demand task per kind (DNS cache flush, IP renew, adapter restart,
+#     Winsock/TCP-IP reset). The kind is baked into the task argument and the script picks the adapter itself; the server passes nothing.
+$ns = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 3) -MultipleInstances IgnoreNew -Hidden
+foreach ($k in @(@('netdns', 'MonitorWidget-Net-Dns'), @('netrenew', 'MonitorWidget-Net-Renew'), @('netadapter', 'MonitorWidget-Net-Adapter'), @('netreset', 'MonitorWidget-Net-Reset'))) {
+  $narg = "-NoProfile -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File `"$bin\net_maint.ps1`" -Kind $($k[0]) -Result `"$out\clean_$($k[0])_result.json`""
+  $na = New-ScheduledTaskAction -Execute $pwsh -Argument $narg -WorkingDirectory $bin
+  Register-ScheduledTask -TaskName $k[1] -Action $na -Principal $pr -Settings $ns -Description "On-demand network maintenance ($($k[0])) from the protected folder; fixed kind, no argument from the server" -Force | Out-Null
+}
 
 # 4e. orphan reaper: two fixed on-demand tasks at the user's own LIMITED privilege (dry / apply baked into the argument).
 #     The script lives in the user-writable MachineCare folder, so it must never run elevated; the elevated server only triggers
