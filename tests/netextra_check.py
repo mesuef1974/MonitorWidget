@@ -67,6 +67,11 @@ class Usage(unittest.TestCase):
         self.assertIsNone(nx.usage_delta(None, [7, 1, 1, 0]))
         self.assertIsNone(nx.usage_delta([7, 100, 50, 0], [9, 300, 80, 60]))   # محوّل آخر
         self.assertIsNone(nx.usage_delta([7, 100, 50, 0], [7, 10, 80, 60]))    # تصفير (إعادة تشغيل الجهاز أو المحوّل)
+        d0 = nx.day_start(time.time())
+        self.assertIsNone(nx.usage_delta([7, 100, 50, d0 - 3 * 86400], [7, 900, 80, d0 + 60]))   # فجوة أيام: لا تُنسب كلها لليوم
+        self.assertIsNone(nx.usage_delta([7, 100, 50, d0 + 120], [7, 900, 80, d0 + 60]))         # ختم في المستقبل (رجوع الساعة)
+        self.assertEqual(nx.usage_delta([7, 100, 50, d0 + 60], [7, 900, 80, d0 + 50000]), (800, 30))   # اليوم نفسه: أي فجوة
+        self.assertEqual(nx.usage_delta([7, 100, 50, d0 - 60], [7, 900, 80, d0 + 60]), (800, 30))      # عبور منتصف الليل بدقيقتين
 
     def test_accumulates_per_day_across_agent_restart(self):
         t = nx.day_start(time.time()) + 3600

@@ -127,6 +127,21 @@ class PowerShellFunctions(unittest.TestCase):
                 " [pscustomobject]@{ Execute = 'no-such-tool.exe'; Arguments = '' }) }; (@(Get-UnsafeFiles $t) -join '|') + '#' + (Get-Writable $t)")
         self.assertEqual(self.ps(body, F=f), f + "|?no-such-tool.exe#True")
 
+    def test_single_quoted_path_inside_double_quotes_is_found(self):
+        # مراجعة 07/12 الصف 29: -Command "& 'C:\a b\x.ps1'" كان يُبتلع في المجموعة المزدوجة فلا يُفحص الملف
+        d = tempfile.mkdtemp(prefix="mw_audit q_")
+        f = os.path.join(d, "job one.ps1")
+        with open(f, "w"):
+            pass
+        body = ("$t = [pscustomobject]@{ Actions = @([pscustomobject]@{ Execute = 'cmd.exe'; Arguments = ('-Command \"& ''' + $env:F + '''\"') }) };"
+                " @(Get-UnsafeFiles $t) -join '|'")
+        self.assertEqual(self.ps(body, F=f), f)
+
+    def test_generic_write_counts_as_create_in_folder_check(self):
+        src = ba.WRITABLE_PS
+        self.assertIn("Test-UserWritable $f 0x500D0006", src)   # GENERIC_WRITE وGENERIC_ALL في قناع الملف
+        self.assertIn("($r -band 0x40000002) -and ($r -band 0x40)", src)
+
 
 class SharedWithStartup(unittest.TestCase):
     def test_startup_mgr_uses_the_shared_functions(self):

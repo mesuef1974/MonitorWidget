@@ -395,7 +395,7 @@ class DismManualOnly(unittest.TestCase):
 
 
 class CrashDumpsKeepNewest(unittest.TestCase):
-    """البند 14 والبند 32: الزر اليدوي لتقارير الأعطال يبقي أحدث 3 ملفات في كل مجلد مهما كان عمرها، كقاعدة المحرّك."""
+    """البند 14 والبند 32: الزر اليدوي لتقارير الأعطال يبقي أحدث 3 تقارير في كل مجلد (ملف في الجذر أو مجلد تقرير WER) مهما كان عمرها، كقاعدة المحرّك."""
 
     def test_newest_three_stay(self):
         import extras
@@ -414,6 +414,31 @@ class CrashDumpsKeepNewest(unittest.TestCase):
             r = extras._light("crashdumps", False, "manual")
         self.assertTrue(r["ok"])
         self.assertEqual(sorted(os.listdir(d)), ["dump3.dmp", "dump4.dmp", "dump5.dmp"])
+
+    def test_newest_three_wer_reports_stay_whole(self):
+        # مراجعة 07/12 البند 30: الوحدة تقرير WER (مجلد بملفاته) لا ملف؛ عدّ الملفات كان يبقي تقريرًا ونصفًا
+        import extras
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        old = time.time() - 30 * 86400
+        for n in range(5):
+            rep = os.path.join(d, "ReportArchive", "AppCrash_%d" % n)
+            os.makedirs(rep)
+            for f in ("Report.wer", "memory.hdmp", "minidump.mdmp"):
+                p = os.path.join(rep, f)
+                with open(p, "wb") as fh:
+                    fh.write(b"x")
+                os.utime(p, (old + n * 60, old + n * 60))
+        spec = dict(extras.LIGHT["crashdumps"], roots=lambda: [d])
+        with mock.patch.dict(extras.LIGHT, {"crashdumps": spec}), \
+             mock.patch.object(extras.space, "scan", lambda *a, **k: None), \
+             mock.patch.object(extras.space, "_c", lambda: types.SimpleNamespace(execute=lambda *a: None, commit=lambda: None)):
+            r = extras._light("crashdumps", False, "manual")
+        self.assertTrue(r["ok"])
+        arch = os.path.join(d, "ReportArchive")
+        self.assertEqual(sorted(os.listdir(arch)), ["AppCrash_2", "AppCrash_3", "AppCrash_4"])
+        for n in (2, 3, 4):
+            self.assertEqual(len(os.listdir(os.path.join(arch, "AppCrash_%d" % n))), 3)
 
 
 class Diskpart(unittest.TestCase):

@@ -21,6 +21,7 @@ import errlog
 
 GAP_S = 180
 USAGE_DAYS = 14
+USAGE_GAP_S = 3600        # أقصى عمر لقراءة سابقة من يوم آخر يُنسب فرقها إلى اليوم الحالي
 SIG_BAD = 40            # الحدّ نفسه في netwatch.notes ‹ضعيفة جدًا›
 LOSS_BAD = 10           # الحدّ نفسه في netwatch.ladder ‹bad›
 LOSS_OK = 2             # الحدّ نفسه في netwatch.notes ‹فقد حزم›
@@ -73,8 +74,14 @@ def day_start(t):
 
 
 def usage_delta(last, cur):
-    """last وcur = [index, in, out, ts] أو None ← (rx, tx) أو None: لا فرق عند أول قراءة أو تغيّر المحوّل أو تصفير العدّاد."""
-    if not last or not cur or last[0] != cur[0] or cur[1] < last[1] or cur[2] < last[2]:
+    """last وcur = [index, in, out, ts] أو None ← (rx, tx) أو None: لا فرق عند أول قراءة أو تغيّر المحوّل أو تصفير العدّاد.
+
+    مراجعة 07/12 (منخفضة): ولا فرق إن كانت القراءة السابقة من يوم محلي آخر وأقدم من USAGE_GAP_S (الوكيل متوقف أيامًا
+    والجهاز يعمل): لا يُعرف كيف توزّع ذلك على الأيام، فيُهمل بدل نسبته كله إلى اليوم. ختم في المستقبل (رجوع الساعة) يُهمل كذلك."""
+    if not last or not cur or len(last) < 4 or last[0] != cur[0] or cur[1] < last[1] or cur[2] < last[2]:
+        return None
+    age = cur[3] - last[3]
+    if not (0 <= age < USAGE_GAP_S or (age >= 0 and day_start(last[3]) == day_start(cur[3]))):
         return None
     return cur[1] - last[1], cur[2] - last[2]
 

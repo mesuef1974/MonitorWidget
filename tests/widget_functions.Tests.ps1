@@ -262,6 +262,44 @@ Describe 'app_shell.ps1: نسخة واحدة من نافذة التطبيق' {
     }
 }
 
+Describe 'app_shell.ps1: وجهة الويدجت إلى النافذة المفتوحة (مراجعة 07/12)' {
+    BeforeAll {
+        $shellSource = Get-Content -LiteralPath (Join-Path $script:widgetRepoRoot 'app_shell.ps1') -Raw
+        $shellTokens = $null; $shellErrors = $null
+        $shellAst = [Management.Automation.Language.Parser]::ParseInput($shellSource, [ref]$shellTokens, [ref]$shellErrors)
+        if ($shellErrors.Count) { throw ($shellErrors.Message -join '; ') }
+        foreach ($name in @('Test-ShellNavHash', 'Get-ShellNavScript')) {
+            $fn = $shellAst.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }.GetNewClosure(), $true)
+            if (-not $fn) { throw "Missing $name" }
+            . ([scriptblock]::Create($fn.Extent.Text))
+        }
+        $navCode = $shellAst.Find({ param($n) $n -is [Management.Automation.Language.StringConstantExpressionAst] -and $n.Value -match 'public static class NavMsg\s*\{' }, $true)
+        if (-not ('NavMsg' -as [type])) { Add-Type -TypeDefinition $navCode.Value }
+        function Invoke-NavHook([string]$text, [long]$tag = 0x4D57) {
+            $buf = [Runtime.InteropServices.Marshal]::StringToHGlobalUni($text); $cds = [Runtime.InteropServices.Marshal]::AllocHGlobal([IntPtr]::Size * 3)
+            try {
+                [Runtime.InteropServices.Marshal]::WriteIntPtr($cds, 0, [IntPtr]$tag)
+                [Runtime.InteropServices.Marshal]::WriteInt32($cds, [IntPtr]::Size, $text.Length * 2)
+                [Runtime.InteropServices.Marshal]::WriteIntPtr($cds, [IntPtr]::Size * 2, $buf)
+                $handled = $false
+                return [long][NavMsg]::Hook([IntPtr]::Zero, 0x4A, [IntPtr]::Zero, $cds, [ref]$handled)
+            } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($buf); [Runtime.InteropServices.Marshal]::FreeHGlobal($cds) }
+        }
+    }
+    It 'يقبل جزءًا ثابت الشكل فقط ويعيّن location.hash وحده' {
+        Get-ShellNavScript '#/mem?plan=1' | Should -Be 'location.hash = "#/mem?plan=1";'
+        Get-ShellNavScript '#/net' | Should -Be 'location.hash = "#/net";'
+        foreach ($bad in @('', '#/MEM', "#/mem`n", '#/mem?a=b&c=d', '#/mem?x=";alert(1)//', 'http://127.0.0.1:47832/#/mem', 'javascript:alert(1)')) { Get-ShellNavScript $bad | Should -BeNullOrEmpty }
+    }
+    It 'الخطّاف يردّ بالوسم عند القبول فقط، ويتجاهل الوسم الغريب' {
+        [NavMsg]::OnNavigate = [Func[string, bool]]{ param($h) [bool](Get-ShellNavScript $h) }
+        Invoke-NavHook '#/mem?plan=1' | Should -Be 0x4D57
+        Invoke-NavHook '#/MEM' | Should -Be 0
+        Invoke-NavHook '#/mem?plan=1' 7 | Should -Be 0
+        [NavMsg]::OnNavigate = $null
+    }
+}
+
 Describe 'app_shell.ps1: السقوط إلى Edge وتسجيل المحرك لصفحة الصحة' {
     BeforeAll {
         # الدوال النقية تُستخرج من app_shell.ps1 عبر AST؛ السكربت نفسه لا يُشغَّل (param إلزامي ونافذة WPF)

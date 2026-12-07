@@ -18,9 +18,15 @@ $o = [ordered]@{ ts = [int][DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); kind = 
 function Save { $o | ConvertTo-Json -Compress | Set-Content -LiteralPath $Result -Encoding UTF8 }
 
 function Target {
-    # المحوّل صاحب الطريق الافتراضي بأقل مقياس، وإلا بطاقة الواي فاي الفعلية (قد تكون منفصلة أو معطّلة)
-    $r = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1
-    if ($r) { $a = Get-NetAdapter -InterfaceIndex $r.ifIndex -ErrorAction SilentlyContinue; if ($a -and $a.HardwareInterface) { return $a } }
+    # المحوّل الفعلي صاحب الطريق الافتراضي بأقل مقياس، وإلا بطاقة الواي فاي الفعلية (قد تكون منفصلة أو معطّلة).
+    # مراجعة 07/12 (منخفضة): تُفحص الطرق كلها بترتيب المقياس لا الأولى وحدها؛ فحين يعلو VPN (محوّل افتراضي بلا عتاد) يُتخطّى
+    # إلى المحوّل الفعلي الذي يحمل نفقه (إيثرنت مثلًا) بدل القفز إلى الواي فاي. ويلزم بوّابة فعلية (لا 0.0.0.0 الخاصة بالنفق).
+    $routes = @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Where-Object { $_.NextHop -and $_.NextHop -ne '0.0.0.0' } |
+                Sort-Object { $_.RouteMetric + $_.InterfaceMetric })
+    foreach ($r in $routes) {
+        $a = Get-NetAdapter -InterfaceIndex $r.ifIndex -ErrorAction SilentlyContinue
+        if ($a -and $a.HardwareInterface -and -not $a.Virtual) { return $a }
+    }
     Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.NdisPhysicalMedium -eq 9 } | Select-Object -First 1
 }
 function IPv4([int]$ix) { @(Get-NetIPAddress -InterfaceIndex $ix -AddressFamily IPv4 -ErrorAction SilentlyContinue | ForEach-Object IPAddress) -join ', ' }

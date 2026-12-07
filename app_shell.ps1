@@ -37,6 +37,10 @@ function Write-ShellState([string]$engine, [string]$reason, [string]$path = $sta
 function Write-ShellError([string]$reason, [string]$detail, [string]$path = $errorLog) {
     try { [IO.File]::WriteAllText($path, ('{0:s} {1}: {2}' -f (Get-Date), $reason, $detail), (New-Object Text.UTF8Encoding $false)) } catch {}
 }
+# مراجعة 07/12: الويدجت يرسل الوجهة إلى النافذة المفتوحة (WM_COPYDATA)؛ لا يُقبل إلا جزء ثابت الشكل كالذي يفتح به (صفحة ووسيط واحد)،
+# ثم يُعيَّن location.hash وحده: لا رابط ولا نص يأتي من المرسِل يُنفَّذ أو يُبحَر إليه
+function Test-ShellNavHash([string]$hash) { return [bool]($hash -cmatch '^#/[a-z]+(\?[a-z]+=[a-z0-9]+)?\z') }
+function Get-ShellNavScript([string]$hash) { if (-not (Test-ShellNavHash $hash)) { return $null }; return ('location.hash = ' + (ConvertTo-Json $hash -Compress) + ';') }
 function Get-EdgeWindowHeight([int]$h) { return [Math]::Max(480, $h - 40) }   # 40: شريط العنوان الذي يضيفه Edge فوق المقاس
 function Get-EdgeFallbackArgs([string]$url, [int]$x, [int]$y, [int]$w, [int]$h, [string]$prof) {
     # وسائط الخادم والويدجت نفسها: نافذة تطبيق بملف تعريف منفصل، بالمقاس والموضع المطلوبين بالبكسل الفعلي
@@ -211,6 +215,23 @@ public static class MaxFit {
         return IntPtr.Zero;   // handled يبقى false: WPF يطبّق MinWidth/MinHeight على الرسالة نفسها
     }
 }
+// وجهة من الويدجت والنافذة مفتوحة: WM_COPYDATA بالوسم 0x4D57 ونص UTF-16 قصير. التحقق والتنفيذ في PowerShell (OnNavigate)،
+// والرد بالوسم يعني أن الانتقال تمّ؛ أي رسالة أخرى تُترك لـ WPF كما هي
+public static class NavMsg {
+    public const int Tag = 0x4D57;
+    public static Func<string, bool> OnNavigate;
+    [StructLayout(LayoutKind.Sequential)] struct COPYDATASTRUCT { public IntPtr dwData; public int cbData; public IntPtr lpData; }
+    public static IntPtr Hook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled) {
+        if (msg != 0x004A || OnNavigate == null || lParam == IntPtr.Zero) return IntPtr.Zero;   // WM_COPYDATA
+        COPYDATASTRUCT cds = (COPYDATASTRUCT)Marshal.PtrToStructure(lParam, typeof(COPYDATASTRUCT));
+        if (cds.dwData.ToInt64() != Tag || cds.lpData == IntPtr.Zero || cds.cbData <= 0 || cds.cbData > 256 || (cds.cbData % 2) != 0) return IntPtr.Zero;
+        string hash = Marshal.PtrToStringUni(cds.lpData, cds.cbData / 2);
+        bool ok;
+        try { ok = OnNavigate(hash); } catch { ok = false; }
+        handled = true;
+        return ok ? new IntPtr(Tag) : IntPtr.Zero;
+    }
+}
 '@
 
 function Brush([string]$hex) { [Windows.Media.BrushConverter]::new().ConvertFromString($hex) }
@@ -298,7 +319,15 @@ function Set-Corners {
     [RoundRgn]::Apply($hw, [int]($win.ActualWidth * $sc), [int]($win.ActualHeight * $sc), [int]($R * $sc))
 }
 $script:maxHook = [Delegate]::CreateDelegate([Windows.Interop.HwndSourceHook], [MaxFit].GetMethod('Hook'))   # مرجع ثابت: HwndSource يحفظ الخطّافات مرجعًا ضعيفًا
-$win.Add_SourceInitialized({ [Windows.Interop.HwndSource]::FromHwnd((New-Object Windows.Interop.WindowInteropHelper $win).Handle).AddHook($script:maxHook); Set-Corners })
+$script:navHook = [Delegate]::CreateDelegate([Windows.Interop.HwndSourceHook], [NavMsg].GetMethod('Hook'))
+[NavMsg]::OnNavigate = [Func[string, bool]]{
+    param($hash)
+    $js = Get-ShellNavScript $hash
+    if (-not $js -or -not $wv.CoreWebView2) { return $false }   # جزء غير مقبول أو المحرك لم يجهز بعد: الويدجت يُبقي تلميحه
+    [void]$wv.CoreWebView2.ExecuteScriptAsync($js)
+    return $true
+}
+$win.Add_SourceInitialized({ [Windows.Interop.HwndSource]::FromHwnd((New-Object Windows.Interop.WindowInteropHelper $win).Handle).AddHook($script:maxHook); [Windows.Interop.HwndSource]::FromHwnd((New-Object Windows.Interop.WindowInteropHelper $win).Handle).AddHook($script:navHook); Set-Corners })
 $win.Add_SizeChanged({ Set-Corners })
 $win.Add_StateChanged({ Set-Corners })
 $win.Add_Loaded({ $win.Activate(); try { [void]$wv.EnsureCoreWebView2Async() } catch { Write-ShellError 'init_failed' ([string]$_.Exception.Message); $script:fallbackReason = 'init_failed'; $win.Close() } })

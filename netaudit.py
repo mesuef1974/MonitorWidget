@@ -32,6 +32,7 @@ WARM_NAMES = ("www.google.com", "www.microsoft.com", "www.wikipedia.org", "githu
 COLD_PARENTS = ("google.com", "microsoft.com", "wikipedia.org")
 COLD_PER_PARENT = 3
 GAIN_MS, GAIN_PCT = 15.0, 0.30
+DNS_BUDGET_S = 120   # مهلة كلية لقياس DNS: بلا إنترنت كان يبلغ 4-8 دقائق من مهلات الاستعلامات (مراجعة 07/12)
 ROUTES = ("/api/net-audit",)
 
 # مفاتيح Realtek المتحقَّق من معنى قيمها (ValidRegistryValues مقابل ValidDisplayValues على 8852CE، 06/12/2026)
@@ -111,49 +112,64 @@ def _rand_label(n=12):
     return "mw" + "".join(random.choice(string.ascii_lowercase + string.digits) for _ in range(n))
 
 
-def bench_one(server, dns_time=None):
-    """{warm, cold, fail} لخادم واحد: الدافئ يهيّئ الاسم ثم يقيسه، والبارد اسم عشوائي جديد كل مرة."""
+def _late(deadline):
+    return deadline is not None and time.monotonic() >= deadline
+
+
+def bench_one(server, dns_time=None, deadline=None):
+    """{warm, cold, fail, partial} لخادم واحد: الدافئ يهيّئ الاسم ثم يقيسه، والبارد اسم عشوائي جديد كل مرة.
+    deadline (time.monotonic) يوقف الاستعلامات الباقية ويعلّم النتيجة جزئية."""
     dns_time = dns_time or netwatch.dns_time
     warm, cold, fail = [], [], 0
     for n in WARM_NAMES:
+        if _late(deadline):
+            return {"warm": _median(warm), "cold": _median(cold), "fail": fail, "n": len(warm) + len(cold), "partial": True}
         dns_time(server, n, 2.0)
         v = dns_time(server, n, 2.0)
         fail += v is None
         warm.append(v)
     for p in COLD_PARENTS:
         for _ in range(COLD_PER_PARENT):
+            if _late(deadline):
+                return {"warm": _median(warm), "cold": _median(cold), "fail": fail, "n": len(warm) + len(cold), "partial": True}
             v = dns_time(server, "%s.%s" % (_rand_label(), p), 2.5)
             fail += v is None
             cold.append(v)
-    return {"warm": _median(warm), "cold": _median(cold), "fail": fail, "n": len(warm) + len(cold)}
+    return {"warm": _median(warm), "cold": _median(cold), "fail": fail, "n": len(warm) + len(cold), "partial": False}
 
 
 def better(cand, cur):
-    """البديل أسرع من الحالي في البارد بهامش ثابت (مطلق ونسبي معًا)."""
-    if cand is None or cand.get("cold") is None or cand.get("fail"):
+    """البديل أسرع من الحالي في البارد بهامش ثابت (مطلق ونسبي معًا).
+    مراجعة 07/12 (منخفضة): لا توصية بلا قياس الحالي (cur=None: لا خادم IPv4 حالي أو لم يُقس)؛ أما حالي قيس ففشل كله
+    (cold=None مع fail) فالبديل الناجح أفضل منه."""
+    if cand is None or cand.get("cold") is None or cand.get("fail") or cand.get("partial"):
         return False
-    if cur is None or cur.get("cold") is None:
+    if cur is None or cur.get("partial") or (cur.get("cold") is None and not cur.get("fail")):
+        return False
+    if cur.get("cold") is None:
         return True
     return cur["cold"] - cand["cold"] >= GAIN_MS and cand["cold"] <= cur["cold"] * (1 - GAIN_PCT)
 
 
-def bench(current, dns_time=None):
-    """جولتان مستقلتان للخوادم الحالية والبديلة ← [{ip, name, current, passes:[..], warm, cold, fail}]، والتوصية."""
+def bench(current, dns_time=None, deadline=None):
+    """جولتان مستقلتان للخوادم الحالية والبديلة ← [{ip, name, current, passes:[..], warm, cold, fail, partial}]، والتوصية.
+    بعد deadline (time.monotonic) لا استعلامات أخرى: الصفوف الناقصة partial ولا توصية."""
     servers = [(ip, "الحالي") for ip in current] + [c for c in CANDIDATES if c[0] not in current]
     rows = {ip: {"ip": ip, "name": name, "current": ip in current, "passes": []} for ip, name in servers}
     for _ in range(2):
         for ip, _n in servers:
-            rows[ip]["passes"].append(bench_one(ip, dns_time))
+            rows[ip]["passes"].append(bench_one(ip, dns_time, deadline))
     out = []
     for r in rows.values():
         p = r["passes"]
-        r.update(warm=_median([x["warm"] for x in p]), cold=_median([x["cold"] for x in p]), fail=sum(x["fail"] for x in p))
+        r.update(warm=_median([x["warm"] for x in p]), cold=_median([x["cold"] for x in p]), fail=sum(x["fail"] for x in p),
+                 partial=any(x.get("partial") for x in p))
         out.append(r)
     cur = [r for r in out if r["current"]]
     best_cur = min(cur, key=lambda r: (r["cold"] is None, r["cold"] or 0)) if cur else None
     wins = [r for r in out if not r["current"]
             and all(better(r["passes"][i], best_cur["passes"][i] if best_cur else None) for i in range(2))]
-    pick = min(wins, key=lambda r: r["cold"]) if wins else None
+    pick = min(wins, key=lambda r: r["cold"]) if wins and not any(r["partial"] for r in out) else None
     return out, pick
 
 
@@ -166,7 +182,10 @@ def judge(probe, dns_rows, pick, wifi_primary):
     """الملاحظات (lvl, text) والأقسام المعروضة من المسبار وقياس DNS."""
     out = []
     cur = [r for r in dns_rows if r["current"]]
-    if pick:
+    if any(r.get("partial") for r in dns_rows):
+        out.append(("info", "توقّف قياس DNS عند المهلة الكلية (%d ث) قبل اكتماله (الإنترنت بطيء أو منقطع)؛ لا حكم على الخادم الحالي. أعد الفحص لاحقًا."
+                    % DNS_BUDGET_S))
+    elif pick:
         c = min((r["cold"] for r in cur if r["cold"] is not None), default=None)
         out.append(("warn", "خادم %s (%s) أسرع في الحلّ من خادمك الحالي في جولتين: %s ms مقابل %s ms. غيّره يدويًا من إعدادات المحوّل ثم أعد الفحص."
                     % (pick["name"], pick["ip"], pick["cold"], c if c is not None else "—")))
@@ -216,7 +235,8 @@ def wifi_rows(w):
 
 # ───────── الحالة والمسارات ─────────
 _lock = threading.Lock()
-AUDIT = {"running": False, "ts": None, "err": None, "dns": [], "pick": None, "probe": None, "notes": [], "wifiPrimary": None}
+AUDIT = {"running": False, "ts": None, "err": None, "dns": [], "pick": None, "probe": None, "notes": [], "wifiPrimary": None,
+         "partial": False}
 _last = {"t": 0.0}
 
 
@@ -224,11 +244,12 @@ def run():
     try:
         pa = netwatch.primary(netwatch.adapters())
         current = [s for s in (pa or {}).get("dns", []) if "." in s][:2]
-        rows, pick = bench(current)
+        rows, pick = bench(current, deadline=time.monotonic() + DNS_BUDGET_S)
         probe = run_probe()
         wp = bool(pa) and pa.get("ifType") == 71 and bool(netwatch.wifi())
         notes = judge(probe, rows, pick, wp)
         res = dict(dns=rows, pick=pick and {"ip": pick["ip"], "name": pick["name"]}, probe=probe, wifiPrimary=wp,
+                   partial=any(r.get("partial") for r in rows),
                    notes=[{"lvl": a, "text": b} for a, b in notes], err=probe.get("err"))
     except Exception as e:  # noqa: BLE001 — فشل الفحص يُعرض نصًا ولا يُسقط الخادم
         errlog.swallowed()

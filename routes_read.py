@@ -10,6 +10,7 @@
 """
 import secrets
 import sqlite3
+import threading
 import time
 
 import bootaudit
@@ -67,6 +68,10 @@ def _ival(q, k, d, lo, hi):
 
 APPEARANCE_WAIT_S = 25
 APPEARANCE_STEP_S = 0.25
+# سقف الانتظارات الطويلة المتزامنة (مراجعة 07/12 الصف 29): كل انتظار يحجز خيطًا من MAX_HTTP_THREADS (24) حتى 25 ث، فلا
+# يستنزفها عميلٌ يفتح اتصالات كثيرة. ما فوق السقف يُجاب فورًا بالحالة الحالية، والويدجت يتمهّل 650 ms عند ردّ فوري بلا تغيير.
+APPEARANCE_MAX_WAITERS = 4
+_APPEARANCE_SLOTS = threading.BoundedSemaphore(APPEARANCE_MAX_WAITERS)
 
 
 def appearance_key(state):
@@ -81,11 +86,16 @@ def _appearance(q, now=time.monotonic, sleep=time.sleep):
     key = q.get("key")
     if not key:
         return state
-    end = now() + APPEARANCE_WAIT_S
-    while appearance_key(state) == key and now() < end:
-        sleep(APPEARANCE_STEP_S)
-        state = routes_settings.APPEARANCE.get()
-    return state
+    if appearance_key(state) != key or not _APPEARANCE_SLOTS.acquire(blocking=False):
+        return state
+    try:
+        end = now() + APPEARANCE_WAIT_S
+        while appearance_key(state) == key and now() < end:
+            sleep(APPEARANCE_STEP_S)
+            state = routes_settings.APPEARANCE.get()
+        return state
+    finally:
+        _APPEARANCE_SLOTS.release()
 
 
 def _db_rows(q):

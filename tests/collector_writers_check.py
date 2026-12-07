@@ -118,6 +118,16 @@ class GpuCounters(unittest.TestCase):
         self.assertIs(ig, topo)
         self.assertEqual((procs, run.calls), ([], []))
 
+    def test_no_nvidia_reading_writes_nothing_for_igpu(self):
+        # مراجعة 07/12 البند 30: بلا قراءة NVIDIA حديثة كانت المقارنة بالصفر تعدّ المدمج NVIDIA فتُكتب أرقام NVIDIA (60%) للمدمج
+        ns = gpu_env(FakeRun(), {"present": True, "forcedDiscrete": []})
+        ig, procs = ns["read_gpu_counters"](None)
+        self.assertIsNone(ig)
+        self.assertEqual(procs, [])
+        self.assertIsNone(ns["nvidia_luid"]({NV: {"ded": 3000}, IG: {"ded": 128}}, None))
+        one = {NV: {"eng": {"3d": 60.0}, "procs": {}, "sh": 50, "ded": 3000}}   # محوّل واحد مجهول: لا يُنسب إلى المدمج
+        self.assertIsNone(ns["_igpu_from"](one, None, None))
+
     def test_no_igpu_still_reads_nvidia_processes(self):
         run = FakeRun()
         topo = {"present": False, "installed": []}

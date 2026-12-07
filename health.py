@@ -191,8 +191,10 @@ def parse_gpu_counters(hdr, last, pidn):
 
 
 def nvidia_luid(luids, nv_vram_mb):
-    """محوّل NVIDIA هو الذي تقرب ذاكرته المخصّصة من memory.used في nvidia-smi؛ كل محوّل غيره مدمج."""
-    if not luids:
+    """محوّل NVIDIA هو الذي تقرب ذاكرته المخصّصة من memory.used في nvidia-smi؛ كل محوّل غيره مدمج.
+    بلا قراءة NVIDIA حديثة (None) لا يُعيَّن محوّل: المقارنة بالصفر كانت تختار المدمج (أصغر ذاكرة مخصّصة) فتُكتب قراءات
+    NVIDIA في جدول المدمج (مراجعة 07/12 البند 30)."""
+    if not luids or nv_vram_mb is None:
         return None
     return min(luids, key=lambda k: abs((luids[k].get("ded") or 0) - (nv_vram_mb or 0)))
 
@@ -248,8 +250,8 @@ def read_gpu_counters(nv_vram_mb):
 
 def _igpu_from(d, nv, topo):
     others = [k for k in d if k != nv]
-    if not others:
-        return None
+    if not others or nv is None:
+        return None   # بلا قراءة NVIDIA لا يُعرف أيّ المحوّلات المدمج فلا قراءة تُكتب له
     a = d[others[0]]; eng = a["eng"]
     top = sorted(((n, round(v, 1)) for n, v in a["procs"].items()), key=lambda x: -x[1])[:5]
     return {"present": True, "forcedDiscrete": (topo or {}).get("forcedDiscrete", []), "util3d": round(min(100.0, eng.get("3d", 0)), 1),
@@ -270,10 +272,10 @@ def _read_igpu_ps(nv_vram_mb):
         return None
     if not d:
         return None
-    nv = min(d, key=lambda k: abs((d[k].get("ded") or 0) - (nv_vram_mb or 0)))
+    nv = nvidia_luid(d, nv_vram_mb)
     others = [k for k in d if k != nv]
-    if not others:
-        return None
+    if not others or nv is None:
+        return None   # كـ _igpu_from: بلا قراءة NVIDIA لا يُنسب محوّل مجهول إلى المدمج
     a = d[others[0]]
     eng = a.get("eng") or {}
     top = sorted(((n, round(v, 1)) for n, v in (a.get("procs") or {}).items()), key=lambda x: -x[1])[:5]

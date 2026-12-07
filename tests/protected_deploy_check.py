@@ -95,6 +95,27 @@ class Contracts(unittest.TestCase):
         # البند 11: لا نجاح قبل التحقق من الشجرة المحمية
         self.assertLess(SCRIPT.index("        Assert-SecureTree"), SCRIPT.index("        Start-AndVerify"))
 
+    def test_rollback_sets_manifest_aside_before_restart(self):
+        # مراجعة 07/12 الصف 29: manifest.json علامة «app حيّ» عند سكربتات الإعادة؛ يُنحّى قبل تشغيل المهام، والنشر التالي يقرأ قائمته
+        rb = _function("Invoke-Rollback")
+        self.assertIn("manifest.rolledback.json", rb)
+        self.assertLess(rb.index("manifest.rolledback.json"), rb.index("Start-ScheduledTask -TaskName 'MonitorWidget-Agent'"))
+        self.assertIn("$left.Add($n)", rb)   # لا تخطٍّ صامت
+        code = _function("Install-Code")
+        self.assertIn("elseif (Test-Path -LiteralPath $rolledBack)", code)
+        self.assertLess(code.index("Set-Content -LiteralPath $manifestPath"), code.index("Remove-Item -LiteralPath $rolledBack"))
+
+    def test_root_acl_is_enforced_before_any_write(self):
+        # مراجعة 07/12 الصف 29: الجذر لا يعتمد على install_secure؛ يُفرض قبل deploy والمرآة، على الجذر وحده بلا /T
+        body = _function("Protect-SecureRoot")
+        self.assertIn("ReparsePoint", body)
+        self.assertIn("'/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-32-545:(OI)(CI)RX', '*S-1-3-4:(OI)(CI)RX'", body)
+        self.assertNotIn("'/T'", body)
+        self.assertIn("if (-not (Test-SecureRootAcl)) { throw", body)
+        main = SCRIPT[SCRIPT.index("$code = 1"):]
+        self.assertLess(main.index("Protect-SecureRoot"), main.index("New-Item -ItemType Directory -Force -Path $state"))
+        self.assertLess(main.index("Protect-SecureRoot"), main.index("$tip = Sync-Mirror"))
+
     def test_result_is_written_in_the_protected_folder(self):
         self.assertIn("$resultFile = Join-Path $state 'last_result.txt'", SCRIPT)
         self.assertIn("function Invoke-Rollback", SCRIPT)

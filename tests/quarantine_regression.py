@@ -190,6 +190,25 @@ class Quarantine(unittest.TestCase):
         self.store.purge(force=True, cap_bytes=0)   # force already takes everything; the cap adds nothing
         self.assertEqual(self.row(ids[2])["status"], "purged")
 
+    def test_size_cap_counts_only_what_was_really_deleted(self):
+        # مراجعة 07/12 البند 30: «over cap» كان يعدّ ما اختير للحذف ولو فشل حذفه
+        ids = []
+        for i, name in enumerate(("old.txt", "mid.txt", "new.txt")):
+            ids.append(self.store.move(str(self.source(name, b"x" * 10))))
+            self.db.execute("UPDATE quarantine SET ts=? WHERE id=?", (1000 + i, ids[-1]))
+        self.db.commit()
+        real = qs.safedel.remove_tree
+        first = pathlib.Path(self.row(ids[0])["qpath"])
+
+        def busy_first(path, guard):
+            if pathlib.Path(path) == first:
+                raise PermissionError(32, "in use")
+            return real(path, guard)
+        with mock.patch.object(qs.safedel, "remove_tree", side_effect=busy_first):
+            res = self.store.purge(cap_bytes=15)
+        self.assertIn("over cap 1", res)
+        self.assertEqual([self.row(q)["status"] for q in ids], ["failed", "purged", "held"])
+
     def test_outside_quarantine_path_is_never_deleted(self):
         outside=self.source("outside.txt",b"keep")
         self.db.execute("INSERT INTO quarantine(ts,orig,qpath,bytes,expires) VALUES(0,?,?,4,0)",(str(self.orig/'fake'),str(outside)))

@@ -60,7 +60,8 @@ function Test-DirReplaceable([string]$dir) {
     if ($sid -in $trusted -or $sid -eq 'S-1-3-0') { continue }
     if ($sid -eq 'S-1-3-4' -and $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -in $trusted) { continue }
     $r = [int]$a.FileSystemRights
-    if (($r -band 0x10000000) -or (($r -band 0x2) -and ($r -band 0x40))) { $bad = $true; break }
+    # GENERIC_WRITE (0x40000000) يشمل إنشاء الملف (0x2) حين يظهر في قيد فعّال (مراجعة 07/12 الصف 29)
+    if (($r -band 0x10000000) -or (($r -band 0x40000002) -and ($r -band 0x40))) { $bad = $true; break }
   }
   if (-not $bad) { $bad = [bool](Test-UserWritable $dir 0xC0000) }
   $dirMemo[$dir] = $bad
@@ -68,24 +69,27 @@ function Test-DirReplaceable([string]$dir) {
 }
 $fileMemo = @{}
 function Test-FileUnsafe([string]$f) {
-  # الملف: كتابة أو إلحاق أو حذف أو تغيير الصلاحيات أو المالك؛ ثم مجلده
+  # الملف: كتابة أو إلحاق أو حذف أو تغيير الصلاحيات أو المالك، أو GENERIC_ALL أو GENERIC_WRITE؛ ثم مجلده
   if ($fileMemo.ContainsKey($f)) { return $fileMemo[$f] }
-  $bad = [bool](Test-UserWritable $f 0x100D0006)
+  $bad = [bool](Test-UserWritable $f 0x500D0006)
   if (-not $bad) { $bad = [bool](Test-DirReplaceable (Split-Path -Parent $f)) }
   $fileMemo[$f] = $bad
   return $bad
 }
 function Get-UnsafeFiles($t) {
   foreach ($a in @($t.Actions)) {
-    $exe = [Environment]::ExpandEnvironmentVariables([string]$a.Execute).Trim('"')
+    $exe = [Environment]::ExpandEnvironmentVariables([string]$a.Execute).Trim('"').Trim("'")
     if ($exe -and -not [IO.Path]::IsPathRooted($exe)) { $c = Get-Command $exe -CommandType Application | Select-Object -First 1; $exe = if ($c) { $c.Source } else { '' } }
     if (-not $exe -or -not (Test-Path -LiteralPath $exe -PathType Leaf)) { '?' + [string]$a.Execute; continue }
     $files = @($exe)
-    foreach ($m in [regex]::Matches([Environment]::ExpandEnvironmentVariables([string]$a.Arguments), '"([^"]+)"|(\S+)')) {
-      $v = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
+    $argText = [Environment]::ExpandEnvironmentVariables([string]$a.Arguments)
+    $cands = @(foreach ($m in [regex]::Matches($argText, '"([^"]+)"|(\S+)')) { if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value } })
+    # تمريرة ثانية للاقتباس المفرد في النص كله: -Command "& 'C:\a b\x.ps1'" تبتلعه المجموعة المزدوجة أعلاه (مراجعة 07/12 الصف 29)
+    $cands += @(foreach ($m in [regex]::Matches($argText, "'([^']+)'")) { $m.Groups[1].Value })
+    foreach ($v in $cands) {
       if ([IO.Path]::IsPathRooted($v) -and (Test-Path -LiteralPath $v -PathType Leaf)) { $files += $v }
     }
-    foreach ($f in $files) { if (Test-FileUnsafe $f) { $f } }
+    foreach ($f in @($files | Select-Object -Unique)) { if (Test-FileUnsafe $f) { $f } }
   }
 }
 function Get-Writable($t) { return @(Get-UnsafeFiles $t).Count -gt 0 }
