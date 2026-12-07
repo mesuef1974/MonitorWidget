@@ -57,6 +57,33 @@ function Get-MwShellPaths([bool]$Elevated = (Test-MwElevated), [string]$MachineD
     }
 }
 
+function Grant-MwShellProfileUser([string]$Path) {
+    # قرار المالك 07/12: بيئة WebView2 تُسقط ارتفاع عملية المتصفح دائمًا، ولو كان المضيف مرتفعًا. عملية المتصفح ومساعداتها
+    # (crashpad والخدمات) تعمل بمستوى Medium غير مرتفعة، والعارض وكرت الشاشة دونها في صندوق رمل؛ قيس ذلك حيًّا. فملف تعريف
+    # للمسؤولين وحدهم لا يعمل أبدًا (E_UNEXPECTED أو CO_E_SERVER_EXEC_FAILURE)، وكان الغلاف يسقط إلى Edge منذ 19/11.
+    # يُمنح المستخدم الحالي «تعديل» على مجلد ملف تعريف WebView2 وحده: لا شيء مرتفع يقرأ منه (المضيف لا يحمّل منه شيئًا)،
+    # والمتصفح الذي يستعمله يعمل أصلًا بصلاحية المستخدم. المكتبات وبقية shell تبقى للمسؤولين والنظام وحدهم.
+    try {
+        $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+        if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $false }   # لا يُتبع رابط
+        $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+        $di = [IO.DirectoryInfo]$item.FullName   # قائمة الوصول وحدها (Set-Acl يكتب SACL فيحتاج SeSecurityPrivilege)
+        $core = $PSVersionTable.PSEdition -eq 'Core'
+        $sec = [Security.AccessControl.AccessControlSections]::Access
+        $acl = if ($core) { [IO.FileSystemAclExtensions]::GetAccessControl($di, $sec) } else { $di.GetAccessControl($sec) }
+        $modify = [Security.AccessControl.FileSystemRights]::Modify
+        $inh = [Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'
+        foreach ($r in $acl.Access) {
+            if ($r.AccessControlType -ne 'Allow' -or $r.InheritanceFlags -ne $inh) { continue }
+            try { $rs = $r.IdentityReference.Translate([Security.Principal.SecurityIdentifier]) } catch { continue }
+            if ($rs -eq $sid -and (($r.FileSystemRights -band $modify) -eq $modify)) { return $true }
+        }
+        $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($sid, $modify, $inh, 'None', 'Allow')))
+        if ($core) { [IO.FileSystemAclExtensions]::SetAccessControl($di, $acl) } else { $di.SetAccessControl($acl) }
+        return $true
+    } catch { return $false }
+}
+
 function Open-MwBrowserFallback([string]$Url) {
     # مراجعة 07/12 البند 9: العملية المرتفعة لا تفتح الرابط في المتصفح الافتراضي: فيه تذكرة تُستبدل بكعكة جلسة كاملة، والمتصفح
     # عملية عادية يقرأ سطر أوامرها وملف تعريفها أي برنامج بصلاحية المستخدم. رسالة بدل ذلك؛ وغير المرتفع (التطوير) يفتحه كما كان.

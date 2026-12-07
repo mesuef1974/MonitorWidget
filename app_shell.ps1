@@ -290,6 +290,7 @@ $wv = New-Object Microsoft.Web.WebView2.Wpf.WebView2
 $wv.DefaultBackgroundColor = [Drawing.ColorTranslator]::FromHtml($base)
 $env2 = $null
 $prof = $shellPaths.ShellProfile; New-Item -ItemType Directory -Force -Path $prof | Out-Null   # Initialize-Vendor نجح، فالمسارات صالحة
+if ($shellPaths.Protected -and -not (Grant-MwShellProfileUser $prof)) { Write-ShellError 'profile_acl' "تعذّر منح المستخدم صلاحية ملف تعريف WebView2: $prof" }   # المتصفح يعمل بلا ارتفاع
 $wv.CreationProperties = New-Object Microsoft.Web.WebView2.Wpf.CoreWebView2CreationProperties
 $wv.CreationProperties.UserDataFolder = $prof
 [Windows.Controls.Grid]::SetRow($wv, 1); [void]$grid.Children.Add($wv)
