@@ -634,7 +634,7 @@ function Test-MicrosoftSigned([string]$Path) {
 
 function Install-ShellDir {
     # البند 1 من المجلس 19/11: نافذة التطبيق تعمل مرتفعة، فمكتباتها وملفا تعريف متصفحها وحالتها في مجلد للمسؤولين والنظام وحدهم
-    # (لا قراءة للمستخدمين: ملف التعريف يحمل كعكة الجلسة). المكتبات تُنسخ من نسخة الجهاز (إضافة Teams أو النسخة المحلية القديمة)
+    # (عدا مجلد ملف تعريف WebView2: يُمنح للمستخدم عند تشغيل الغلاف لأن متصفح WebView2 يعمل بلا ارتفاع؛ Grant-MwShellProfileUser). المكتبات تُنسخ من نسخة الجهاز (إضافة Teams أو النسخة المحلية القديمة)
     # ثم يُفحص توقيع النسخ المنسوخة نفسها قبل اعتمادها. غيابها لا يُفشل النشر: الغلاف يسقط إلى Edge بملف تعريف محمي.
     $shellDir = Join-Path $secure 'shell'
     if ((Test-Path -LiteralPath $shellDir) -and ((Get-Item -LiteralPath $shellDir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {

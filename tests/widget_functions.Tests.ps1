@@ -835,6 +835,22 @@ Describe 'shellpaths.ps1: مسارات نافذة التطبيق المحمية 
         $p.Protected | Should -BeFalse; $p.Usable | Should -BeTrue; $p.AllowTeamsCopy | Should -BeTrue
         $p.Vendor | Should -Be (Join-Path $user 'webview2'); $p.ShellProfile | Should -Be (Join-Path $user 'shellwin'); $p.State | Should -Be (Join-Path $user 'shell_state.json')
     }
+    It 'ملف تعريف WebView2 يُمنح للمستخدم الحالي «تعديل» موروثًا مرة واحدة، ولا يُتبع رابط (قرار المالك 07/12)' {
+        $d = Join-Path $TestDrive 'machine\shell\profiles\shellwin'; New-Item -ItemType Directory -Force -Path $d | Out-Null
+        $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+        $a = [IO.FileSystemAclExtensions]::GetAccessControl([IO.DirectoryInfo]$d, 'Access'); $a.SetAccessRuleProtection($true, $false)   # مثل المجلد المحمي: لا وراثة ولا قيد للمستخدم
+        foreach ($x in @($a.Access)) { [void]$a.RemoveAccessRule($x) }
+        $a.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule(([Security.Principal.SecurityIdentifier]'S-1-5-18'), 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
+        [IO.FileSystemAclExtensions]::SetAccessControl([IO.DirectoryInfo]$d, $a)   # المالك (المستخدم في TestDrive) يبقى قادرًا على تعديل الصلاحيات
+        $count = { @((Get-Acl -LiteralPath $d).Access | Where-Object { -not $_.IsInherited -and $_.AccessControlType -eq 'Allow' -and
+                    $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]) -eq $sid -and $_.InheritanceFlags -eq 'ContainerInherit, ObjectInherit' -and
+                    (($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Modify) -eq [Security.AccessControl.FileSystemRights]::Modify) }).Count }
+        Grant-MwShellProfileUser $d | Should -BeTrue
+        & $count | Should -Be 1
+        Grant-MwShellProfileUser $d | Should -BeTrue   # متكرر بلا قيد ثانٍ
+        & $count | Should -Be 1
+        Grant-MwShellProfileUser (Join-Path $TestDrive 'missing') | Should -BeFalse
+    }
     It 'يمسح متغيّرات WebView2 التي تغيّر الملف التنفيذي أو وسائطه' {
         $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = 'C:\evil'; $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--x'
         Clear-MwWebView2Overrides
