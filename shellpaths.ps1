@@ -57,6 +57,20 @@ function Get-MwShellPaths([bool]$Elevated = (Test-MwElevated), [string]$MachineD
     }
 }
 
+function Open-MwBrowserFallback([string]$Url) {
+    # مراجعة 07/12 البند 9: العملية المرتفعة لا تفتح الرابط في المتصفح الافتراضي: فيه تذكرة تُستبدل بكعكة جلسة كاملة، والمتصفح
+    # عملية عادية يقرأ سطر أوامرها وملف تعريفها أي برنامج بصلاحية المستخدم. رسالة بدل ذلك؛ وغير المرتفع (التطوير) يفتحه كما كان.
+    if (Test-MwElevated) {
+        try {
+            Add-Type -AssemblyName System.Windows.Forms
+            [void][System.Windows.Forms.MessageBox]::Show('تعذّر فتح نافذة التطبيق بأمان: لا Edge على الجهاز أو مجلد النافذة المحمي غير سليم. أعد النشر المحمي (deploy_protected.ps1).', 'مرصد الجهاز')
+        } catch { }
+        return $false
+    }
+    Start-Process $Url
+    return $true
+}
+
 function Clear-MwWebView2Overrides {
     # متغيّرات بيئة يقرؤها محمّل WebView2 فتغيّر الملف التنفيذي للمتصفح أو مجلد بياناته أو وسائطه؛ العملية المرتفعة ترثها من بيئة المستخدم
     foreach ($n in 'WEBVIEW2_BROWSER_EXECUTABLE_FOLDER', 'WEBVIEW2_USER_DATA_FOLDER', 'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS',

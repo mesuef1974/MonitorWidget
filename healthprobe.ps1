@@ -1,5 +1,6 @@
 # Slow hardware / security probe. Read-only. Prints one JSON object. Every section is independent: a failure only drops that section.
 param([switch]$SkipUpdates, [switch]$UpdatesOnly)
+$env:PSModulePath = [string]::Join(';', @([IO.Path]::Combine($PSHOME, 'Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell\Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell\Modules'), [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\Modules')))   # مراجعة 07/12 البند 4: لا وحدات من مجلدات المستخدم (OneDrive\Documents وAppData) في عملية قد تكون مرتفعة
 $ErrorActionPreference = 'SilentlyContinue'
 $o = [ordered]@{ ts = [int][DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 

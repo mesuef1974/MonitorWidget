@@ -1,4 +1,5 @@
 # READ-ONLY. Lists OneDrive leftovers. Changes nothing.
+$env:PSModulePath = [string]::Join(';', @([IO.Path]::Combine($PSHOME, 'Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell\Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell\Modules'), [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\Modules')))   # مراجعة 07/12 البند 4: لا وحدات من مجلدات المستخدم (OneDrive\Documents وAppData) في عملية قد تكون مرتفعة
 $r = [ordered]@{}
 $r.Processes   = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'OneDrive|FileCoAuth|FileSyncHelper' } | Select-Object -ExpandProperty Name)
 $r.RunKeys     = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Run','HKLM:\Software\Microsoft\Windows\CurrentVersion\Run','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run' | ForEach-Object { $k=$_; (Get-ItemProperty $k -ErrorAction SilentlyContinue).PSObject.Properties | Where-Object { $_.Name -match 'OneDrive' } | ForEach-Object { "$k :: $($_.Name)" } })

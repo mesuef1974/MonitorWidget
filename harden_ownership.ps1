@@ -10,7 +10,9 @@
 #   -Undo <ملف.tsv>    : يعيد المالك والصلاحيات ومستوى المهام كما سجّلها -Apply.
 # يطلب UAC مرة واحدة ويعمل بلا نافذة؛ النتيجة في ProgramData\MonitorWidget\deploy\harden_last.txt وتُطبع هنا.
 param([switch]$Apply, [string[]]$LimitTask = @(), [switch]$Nahimic, [string]$Undo = '', [string]$UserSid = '')
+$env:PSModulePath = [string]::Join(';', @([IO.Path]::Combine($PSHOME, 'Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell\Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell\Modules'), [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\Modules')))   # مراجعة 07/12 البند 4: لا وحدات من مجلدات المستخدم (OneDrive\Documents وAppData) في عملية قد تكون مرتفعة
 $ErrorActionPreference = 'Stop'
+$LimitTask = @($LimitTask | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })   # «أ,ب» من الأب المرتفع
 $state = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'MonitorWidget\deploy'
 $resultFile = Join-Path $state 'harden_last.txt'
 
@@ -21,10 +23,13 @@ if (-not $id.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     if ($Apply) { $argv += '-Apply' }
     if ($Nahimic) { $argv += '-Nahimic' }
     if ($Undo) { $argv += @('-Undo', ('"' + $Undo + '"')) }
-    foreach ($t in $LimitTask) { $argv += @('-LimitTask', ('"' + $t + '"')) }
+    # أسماء المهام مفصولة بفواصل في وسيط واحد: تكرار -LimitTask تحت -File خطأ ربط معاملات (مراجعة 07/12)
+    if ($LimitTask.Count) { $argv += @('-LimitTask', ('"' + ($LimitTask -join ',') + '"')) }
+    $t0 = Get-Date
     try { $p = Start-Process (Get-Process -Id $PID).Path -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList $argv }
     catch { Write-Error 'رُفض طلب صلاحية المسؤول؛ لم يتغيّر شيء.' -ErrorAction Continue; exit 1 }
-    if (Test-Path -LiteralPath $resultFile) { Get-Content -LiteralPath $resultFile -Encoding UTF8 }
+    if ((Test-Path -LiteralPath $resultFile) -and (Get-Item -LiteralPath $resultFile).LastWriteTime -ge $t0) { Get-Content -LiteralPath $resultFile -Encoding UTF8 }
+    else { 'لم يكتب السكربت المرتفع نتيجة هذا التشغيل (رمز الخروج ' + $p.ExitCode + ').' }
     exit $p.ExitCode
 }
 # المستخدم المقصود يأتي من العملية غير المرتفعة (القيمة نفسها في UAC العادي، وتختلف إن رُفعت بحساب مسؤول آخر)
@@ -145,6 +150,8 @@ try {
 
     $undoFile = Join-Path $state ('harden_undo_{0:yyyyMMdd_HHmmss}.tsv' -f (Get-Date))
     $undoLines = New-Object System.Collections.Generic.List[string]
+    # مراجعة 07/12 البند 10: كل سطر يُلحق بالملف فور تطبيق تغييره، فخطأ قاطع في المنتصف لا يُضيّع سجل التراجع
+    function Add-Undo([string]$Line) { [IO.File]::AppendAllText($undoFile, $Line + "`r`n", (New-Object Text.UTF8Encoding($false))); $undoLines.Add($Line) }
     $total = 0
     foreach ($r in $roots) {
         $root, $deep = $r
@@ -162,7 +169,7 @@ try {
         if (-not $Apply) { $mine | Select-Object -First 5 | ForEach-Object { Say ("   " + $_) }; continue }
         $done = 0
         foreach ($p in $mine) {
-            try { [MwOwner]::SetOwner($p, $admins); $undoLines.Add("owner`t$p`t$userSid"); $done++ }
+            try { [MwOwner]::SetOwner($p, $admins); Add-Undo ("owner`t$p`t$userSid"); $done++ }
             catch { $failed++; if ($failed -le 20) { Say ("   تعذّر: {0}: {1}" -f $p, $_.Exception.Message) } }
         }
         Say ("   نُقلت ملكية {0} إلى المسؤولين." -f $done)
@@ -180,7 +187,7 @@ try {
         Say ("{0}: {1} عنصرًا فيه قيد صريح للمستخدم." -f $nahimicRoot, $withUser.Count)
         if ($Apply) {
             foreach ($w in $withUser) {
-                $undoLines.Add("sddl`t$($w[0])`t$($w[1])")
+                Add-Undo ("sddl`t$($w[0])`t$($w[1])")
                 & icacls.exe $w[0] /reset /C /Q | Out-Null
                 if ($LASTEXITCODE -ne 0) { $failed++; Say ("   تعذّرت إعادة حساب صلاحيات " + $w[0]) }
             }
@@ -194,12 +201,11 @@ try {
         if ($lvl -ne 'Highest') { Say ("المهمة {0} مستواها {1} أصلًا." -f $name, $lvl); continue }
         if (-not $Apply) { Say ("المهمة {0}: Highest ← Limited (معاينة)." -f $name); continue }
         Set-TaskLevel $name 'Limited'
-        $undoLines.Add("task`t$name`tHighest")
+        Add-Undo ("task`t$name`tHighest")
         Say ("المهمة {0}: صارت Limited." -f $name)
     }
 
     if ($Apply) {
-        Set-Content -LiteralPath $undoFile -Value $undoLines -Encoding UTF8
         Say ("انتهى التطبيق: {0} تغييرًا، والإخفاقات {1}. سجل التراجع: {2}" -f $undoLines.Count, $failed, $undoFile)
     } else {
         Say ("معاينة فقط: {0} عنصرًا يملكه المستخدم. للتطبيق أعِد التشغيل بـ -Apply." -f $total)

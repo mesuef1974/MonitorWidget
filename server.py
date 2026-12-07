@@ -65,6 +65,13 @@ class LocalHTTPServer(ThreadingHTTPServer):
         self._slots = threading.BoundedSemaphore(MAX_HTTP_THREADS)
         super().__init__(*args, **kwargs)
 
+    def server_bind(self):
+        # مراجعة 07/12 البند 12: ربط حصري. بلا هذا يستطيع برنامج عادي أن يربط المنفذ نفسه (SO_REUSEADDR أو عنوانًا أعمّ)
+        # فيتلقى طلبات الويدجت المرتفع والنشر ومعها الرمز الكامل. webboot يضبط allow_reuse_address=False قبل البناء.
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
     def process_request(self, request, client_address):
         if not self._slots.acquire(blocking=False):
             self.shutdown_request(request)

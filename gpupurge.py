@@ -19,6 +19,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import pssafe
 
 import db
 import errlog
@@ -56,7 +57,7 @@ def _vram():
 def _shared():
     """(المشتركة لكل الكروت، نصيب dwm) بالميغابايت، أو (None, None) إن تعذّرت العدّادات."""
     try:
-        r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _SHARED_PS], capture_output=True, text=True,
+        r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", pssafe.wrap(_SHARED_PS)], capture_output=True, text=True,
                            timeout=30, creationflags=0x08000000)
         a, b = r.stdout.split()[:2]   # "none" أو مخرج فارغ: ValueError فتعود (None, None) لا (0, 0)
         return int(a), int(b)

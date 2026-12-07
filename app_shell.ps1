@@ -7,6 +7,7 @@ param(
     [string]$Title = 'مرصد الجهاز',
     [switch]$Replace   # إعادة تشغيل الخادم: النافذة القائمة جلستها ماتت، فتُغلق وتُفتح جديدة بالتذكرة الجديدة
 )
+$env:PSModulePath = [string]::Join(';', @([IO.Path]::Combine($PSHOME, 'Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell\Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell\Modules'), [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\Modules')))   # مراجعة 07/12 البند 4: لا وحدات من مجلدات المستخدم (OneDrive\Documents وAppData) في عملية قد تكون مرتفعة
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 . (Join-Path $root 'shellpaths.ps1')
@@ -54,7 +55,7 @@ function Start-EdgeFallback([string]$reason) {
     # السقوط إلى Edge --app بالتذكرة نفسها (لم تُستهلك لأن WebView2 لم يبحر)، مع تسجيل المحرك لصفحة الصحة وتثبيت الإطار
     $edgeExe = Find-EdgeExe
     # بلا Edge، أو مرتفع بلا مجلد محمي لملف التعريف: المتصفح الافتراضي بالرابط وحده
-    if (-not $edgeExe -or -not $shellPaths.Usable) { [void](Write-ShellState 'browser' $reason); Start-Process $Url; return }
+    if (-not $edgeExe -or -not $shellPaths.Usable) { [void](Write-ShellState 'browser' $reason); [void](Open-MwBrowserFallback $Url); return }
     [void](Write-ShellState 'edge' $reason)
     $prof = $shellPaths.EdgeProfile; New-Item -ItemType Directory -Force -Path $prof | Out-Null
     Start-Process $edgeExe -ArgumentList (Get-EdgeFallbackArgs $Url $X $Y $W $H $prof)

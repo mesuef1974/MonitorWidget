@@ -3,6 +3,7 @@
 # فنوقفها بمهامها أولًا؛ وإن نجت العملية القديمة يرفع السكربت نفسه بطلب UAC واحد بلا نافذة.
 # بعد النشر المحمي يعيد تشغيل النسخة المنشورة في ProgramData كما هي؛ تحديث الكود بعد الدمج يكون بـ deploy_protected.ps1.
 param([switch]$Elevated)
+$env:PSModulePath = [string]::Join(';', @([IO.Path]::Combine($PSHOME, 'Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell\Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell\Modules'), [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\Modules')))   # مراجعة 07/12 البند 4: لا وحدات من مجلدات المستخدم (OneDrive\Documents وAppData) في عملية قد تكون مرتفعة
 $ErrorActionPreference = 'Stop'
 $r = $PSScriptRoot
 $live = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'MonitorWidget\app'

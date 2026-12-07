@@ -18,6 +18,7 @@ import os
 import subprocess
 import threading
 import time
+import pssafe
 
 ROUTES = ("/api/boot-audit",)
 DELAY_S = 90            # بعد الإقلاع: الويدجت والغلاف وWebView2 تكون قد حمّلت مكتباتها
@@ -193,7 +194,7 @@ def run_once():
     t0 = time.time()
     env = dict(os.environ, MW_ROOT=ROOT, MW_PID=str(os.getpid()), MW_DIRS=";".join(_scan_dirs()), MW_EXT=";".join(EXEC_EXT))
     try:
-        r = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", AUDIT_PS],
+        r = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", pssafe.wrap(AUDIT_PS)],
                            env=env, capture_output=True, timeout=TIMEOUT_S, creationflags=CNW, check=False)
         tasks, procs, files, checked = parse(r.stdout.decode("utf-8", "replace").strip() or "null")
     except (OSError, subprocess.SubprocessError, ValueError, TypeError) as e:

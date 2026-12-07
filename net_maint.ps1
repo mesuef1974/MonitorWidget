@@ -8,6 +8,7 @@
 #   netreset   إعادة ضبط Winsock وTCP/IP (netsh)؛ لا يعيد تشغيل الجهاز بل يعيد rebootRequired
 param([Parameter(Mandatory)][ValidateSet('netdns', 'netrenew', 'netadapter', 'netreset')][string]$Kind,
       [string]$Result = 'C:\ProgramData\MonitorWidget\out\clean_net_result.json')
+$env:PSModulePath = [string]::Join(';', @([IO.Path]::Combine($PSHOME, 'Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell\Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell\Modules'), [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\Modules')))   # مراجعة 07/12 البند 4: لا وحدات من مجلدات المستخدم (OneDrive\Documents وAppData) في عملية قد تكون مرتفعة
 $ErrorActionPreference = 'Stop'
 # أقل فاصل بين تشغيلين ناجحين للنوع نفسه (ثوانٍ): يمنع تكرار قطع الاتصال بنقرات متتالية
 $MinGapS = @{ netdns = 0; netrenew = 60; netadapter = 60; netreset = 600 }

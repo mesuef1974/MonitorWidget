@@ -2,6 +2,7 @@
 # يُنسخ إلى المجلد المحمي بواسطة install_secure_*.ps1 ويعمل من هناك؛ الخادم (بصلاحية عادية) يطلقه بـ schtasks /run ويقرأ ملف النتيجة.
 # القائمة البيضاء: مسار واحد ثابت، لا وسيطة مسار، لا تتبّع لروابط، وبوابة 14 يومًا تُفرض هنا أيضًا (Early يتجاوزها، وهي مهمة منفصلة).
 param([switch]$Early, [string]$Result = 'C:\ProgramData\MonitorWidget\out\winold_result.json')
+$env:PSModulePath = [string]::Join(';', @([IO.Path]::Combine($PSHOME, 'Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell\Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell\Modules'), [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\Modules')))   # مراجعة 07/12 البند 4: لا وحدات من مجلدات المستخدم (OneDrive\Documents وAppData) في عملية قد تكون مرتفعة
 $ErrorActionPreference = 'Stop'
 $Target = 'C:\Windows.old'
 $MinDays = 14

@@ -1,4 +1,5 @@
 ﻿param([string]$Root = $PSScriptRoot)
+$env:PSModulePath = [string]::Join(';', @([IO.Path]::Combine($PSHOME, 'Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell\Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell\Modules'), [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\Modules')))   # مراجعة 07/12 البند 4: لا وحدات من مجلدات المستخدم (OneDrive\Documents وAppData) في عملية قد تكون مرتفعة
 # Mini desktop widget (WPF): translucent glass card, live rings + history chart, real cleanup switches.
 # Data comes from the local backend (server.py /api/mini), polled on a background runspace so the UI never blocks.
 $ErrorActionPreference = 'Stop'
@@ -1217,7 +1218,12 @@ function Open-Dash([string]$tk, [string]$hash = '') {
                 if ($ok -or $placementState.Attempts -ge 40) { $this.Stop(); Log ('open: placed=' + $ok + ' at ' + $px + ',' + $py + ' size ' + $pw + 'x' + $ph) }
             }.GetNewClosure()))
             $script:dashPlaceTimer.Start()
-        } else { Start-Bg '/api/shell' @{ engine = 'browser'; reason = $why } {} { param($m) Log ('open: shell state ' + $m) }; Start-Process $url }
+        } else {
+            Start-Bg '/api/shell' @{ engine = 'browser'; reason = $why } {} { param($m) Log ('open: shell state ' + $m) }
+            # مراجعة 07/12 البند 9: المرتفع لا يفتح الرابط بالتذكرة في المتصفح الافتراضي (عملية عادية)
+            $elev = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+            if ($elev) { Log 'open: browser fallback refused (elevated)'; Show-Toast 'تعذّر فتح التطبيق بأمان؛ أعد النشر المحمي.' } else { Start-Process $url }
+        }
     } catch { Log ('open: '+$_.Exception.Message);Show-Toast 'تعذّر فتح التطبيق؛ تحقّق من تشغيل الخادم.' }
 }
 

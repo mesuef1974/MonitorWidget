@@ -5,6 +5,7 @@
 # المهام المرتفعة الثابتة (MonitorWidget-WinOld* وMonitorWidget-Clean-* وMonitorWidget-Gpu-Dwm وMonitorWidget-AdminProbe)
 # تبقى مرتفعة عمدًا: يستدعيها الخادم المحدود بـ schtasks /run وتعمل من النسخة المحمية في ProgramData.
 # يرفع نفسه بطلب UAC واحد بلا نافذة إن لم يُشغَّل كمسؤول. يشغّله المالك؛ لا تشغّله جلسة نموذج.
+$env:PSModulePath = [string]::Join(';', @([IO.Path]::Combine($PSHOME, 'Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell\Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell\Modules'), [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\Modules')))   # مراجعة 07/12 البند 4: لا وحدات من مجلدات المستخدم (OneDrive\Documents وAppData) في عملية قد تكون مرتفعة
 $ErrorActionPreference = 'Stop'
 & (Join-Path $PSScriptRoot 'set_backend_privilege.ps1') -Level Limited
 exit $LASTEXITCODE

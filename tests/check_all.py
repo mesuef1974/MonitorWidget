@@ -205,6 +205,26 @@ for f in sorted(glob.glob(os.path.join(ROOT, "*.py"))):
 clash = [f"{k[0]}.{k[1]}.{k[2]}: " + " / ".join(",".join(v) for v in d.values()) for k, d in sorted(sigs.items()) if len(d) > 1]
 check("ctypes: one signature per function on the shared ctypes.windll", not clash, "; ".join(clash))
 
+# 11) مراجعة 07/12 البند 4: أول ما في كل سكربت ps1 سطر يحصر PSModulePath في مجلدات النظام، وكل -Command/-EncodedCommand من بايثون
+# يمرّ عبر pssafe.wrap (pwsh 7 يقدّم مجلد وحدات المستخدم عند كل إقلاع؛ وحدة مزروعة باسم NetAdapter كانت تُحمَّل مسؤولًا).
+sys.path.insert(0, ROOT)
+import pssafe  # noqa: E402
+nolock = []
+for f in sorted(glob.glob(os.path.join(ROOT, "*.ps1"))):
+    if os.path.basename(f) in ("shellpaths.ps1", "identity.ps1"):   # تُستورد بالنقطة داخل سكربت فيه السطر
+        continue
+    with open(f, encoding="utf-8-sig") as fh:
+        if pssafe.PREFIX not in fh.read():
+            nolock.append(os.path.basename(f))
+check("ps1: PSModulePath confined to system folders", not nolock, ", ".join(nolock))
+raw = []
+for f in sorted(glob.glob(os.path.join(ROOT, "*.py"))):
+    with open(f, encoding="utf-8-sig") as fh:
+        for n, line in enumerate(fh, 1):
+            if re.search(r'"-Command",(?!\s*pssafe\.wrap\()', line) or ("b64encode(" in line and "utf-16-le" in line and "pssafe.wrap(" not in line):
+                raw.append(f"{os.path.basename(f)}:{n}")
+check("py: every PowerShell -Command goes through pssafe.wrap", not raw, ", ".join(raw))
+
 print()
 print("النتيجة:", "كل الفحوصات نجحت" if not fails else f"{len(fails)} فحص فشل")
 sys.exit(1 if fails else 0)

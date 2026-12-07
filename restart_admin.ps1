@@ -1,4 +1,5 @@
 ﻿# يعيد تشغيل الوكيل والخادم بصلاحية المسؤول ثم يفتح التطبيق. شغّله من نافذة مسؤول.
+$env:PSModulePath = [string]::Join(';', @([IO.Path]::Combine($PSHOME, 'Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell\Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell\Modules'), [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\Modules')))   # مراجعة 07/12 البند 4: لا وحدات من مجلدات المستخدم (OneDrive\Documents وAppData) في عملية قد تكون مرتفعة
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $port = 47832
@@ -57,6 +58,6 @@ if (Test-Path -LiteralPath $shell) {
     if ($sp.Usable -and (Test-Path -LiteralPath $edge)) {
         New-Item -ItemType Directory -Force -Path $sp.EdgeProfile | Out-Null
         Start-Process $edge -ArgumentList "--app=http://127.0.0.1:$port/?k=$ticket", "--user-data-dir=$($sp.EdgeProfile)"
-    } else { Start-Process "http://127.0.0.1:$port/?k=$ticket" }
+    } elseif (-not (Open-MwBrowserFallback "http://127.0.0.1:$port/?k=$ticket")) { 'لم يُفتح التطبيق: لا نافذة آمنة (أعد النشر المحمي).' }
 }
 'تم: الخادم يعمل والتطبيق مفتوح.'

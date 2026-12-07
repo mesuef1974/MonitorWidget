@@ -3,6 +3,7 @@
 # القائمة البيضاء: النوع من ثلاثة فقط، المسارات ثابتة هنا، لا وسيطة مسار من الخادم، لا تتبّع لروابط، ولا /ResetBase في DISM.
 param([Parameter(Mandatory)][ValidateSet('wintemp', 'swdist', 'dism')][string]$Kind,
       [string]$Result = 'C:\ProgramData\MonitorWidget\out\clean_result.json')
+$env:PSModulePath = [string]::Join(';', @([IO.Path]::Combine($PSHOME, 'Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell\Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell\Modules'), [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\Modules')))   # مراجعة 07/12 البند 4: لا وحدات من مجلدات المستخدم (OneDrive\Documents وAppData) في عملية قد تكون مرتفعة
 $ErrorActionPreference = 'Stop'
 $Roots = @{ wintemp = @('C:\Windows\Temp'); swdist = @('C:\Windows\SoftwareDistribution\Download') }
 $MinDays = @{ wintemp = 3; swdist = 0 }

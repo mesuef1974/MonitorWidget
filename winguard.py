@@ -20,6 +20,7 @@ import subprocess
 import threading
 import time
 from ctypes import wintypes
+import pssafe
 
 import errlog
 from paths import CNW, PWSH, ROOT
@@ -99,7 +100,7 @@ def wrap(exe, args):
 
 
 def _run_ps(script, env=None, timeout=60):
-    return subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True, encoding="utf-8",
+    return subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-Command", pssafe.wrap(script)], capture_output=True, encoding="utf-8",
                           errors="replace", timeout=timeout, creationflags=CNW, env={**os.environ, **(env or {})}, check=False)
 
 
