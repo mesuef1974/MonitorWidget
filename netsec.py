@@ -363,6 +363,7 @@ COOLDOWN_S = 20
 def gather():
     w = netwatch.wifi()
     pa = netwatch.primary(netwatch.adapters())
+    _names.clear()   # مراجعة 07/12 البند 24: أرقام العمليات يُعاد استعمالها؛ الاسم المخزَّن من فحص سابق قد يكون لعملية ماتت
     try:
         import portwatch
         lis = listeners(portwatch.native_rows())
@@ -386,7 +387,7 @@ def gather():
 def view():
     now = time.time()
     with _lock:
-        cached = _cache["v"] if now - _cache["t"] < CACHE_S else None
+        cached = _cache["v"] if 0 <= now - _cache["t"] < CACHE_S else None   # مراجعة 07/12 البند 14: ختم في المستقبل (رجوع الساعة) يُعدّ منتهيًا
     if cached is None:
         cached = gather()
         with _lock:
@@ -421,7 +422,7 @@ def post(route, body, invalidate=lambda: None):
     with _lock:
         if DNS["running"]:
             return 409, {"error": "net sec already running"}
-        if time.time() - _last["t"] < COOLDOWN_S:
+        if 0 <= time.time() - _last["t"] < COOLDOWN_S:
             return 429, {"error": "net scan cooldown"}
         DNS["running"] = True
         _last["t"] = time.time()

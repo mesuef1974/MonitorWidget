@@ -783,9 +783,9 @@ def _reaper_lines(logp, pos):
 
 def _reaper_wait(logp, pos, timeout_s, step=1.0):
     """ينتظر سطر «done: mode=» من المهمة المجدولة (لا رمز خروج لها هنا) حتى timeout_s، ويعيد الأسطر."""
-    end = time.time() + timeout_s
+    end = time.monotonic() + timeout_s   # مراجعة 07/12 البند 14: رجوع الساعة لا يطيل الانتظار ولا يُبقي _run_lock أسابيع
     lines = []
-    while time.time() < end:
+    while time.monotonic() < end:
         lines = _reaper_lines(logp, pos)
         if any("done: mode=" in x for x in lines):
             break

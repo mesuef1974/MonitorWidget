@@ -127,6 +127,21 @@ def _wlan_handle():
     return _wlan["dll"], _wlan["h"]
 
 
+WLAN_STALE = (6, 1717, 1722, 1753)   # مقبض باطل، أو خدمة Wlansvc أُعيد تشغيلها (RPC)
+
+
+def _wlan_reset():
+    """يغلق المقبض المحفوظ فيُفتح جديد في الاستدعاء التالي (مراجعة 07/12 البند 13: بعد إعادة تشغيل Wlansvc كان المقبض باطلًا
+    إلى الأبد فتختفي الإشارة والتنبيهات حتى تُعاد العمليتان)."""
+    dll, h = _wlan["dll"], _wlan["h"]
+    _wlan["h"] = None
+    if dll is not None and h is not None:
+        try:
+            dll.WlanCloseHandle(h, None)
+        except Exception:   # noqa: BLE001 (المقبض باطل أصلًا)
+            pass
+
+
 def _query(dll, h, guid, op, ctype):
     size, data = W.DWORD(), ctypes.c_void_p()
     if dll.WlanQueryInterface(h, ctypes.byref(guid), op, None, ctypes.byref(size), ctypes.byref(data), None) != 0 or not data.value:
@@ -173,7 +188,14 @@ def wifi():
         if not dll:
             return None
         lst = ctypes.c_void_p()
-        if dll.WlanEnumInterfaces(h, None, ctypes.byref(lst)) != 0 or not lst.value:
+        rc = dll.WlanEnumInterfaces(h, None, ctypes.byref(lst))
+        if rc in WLAN_STALE:   # مقبض من جلسة خدمة سابقة: يُفتح جديد مرة واحدة
+            _wlan_reset()
+            dll, h = _wlan_handle()
+            if not dll:
+                return None
+            rc = dll.WlanEnumInterfaces(h, None, ctypes.byref(lst))
+        if rc != 0 or not lst.value:
             return None
         try:
             hdr = WLAN_INTERFACE_INFO_LIST.from_address(lst.value)
@@ -236,7 +258,7 @@ def parse_radio_types(text):
 
 
 def radio_caps():
-    if time.time() - _caps["t"] < 6 * 3600:
+    if 0 <= time.time() - _caps["t"] < 6 * 3600:   # مراجعة 07/12 البند 14: ختم في المستقبل (رجوع الساعة) يُعدّ منتهيًا
         return _caps["v"]
     _caps["t"] = time.time()
     try:
@@ -466,7 +488,7 @@ def tick():
     with _ring_lock:
         _ring.append({"t": now, "gw": gw, "ms": ms, "sig": w["signal"] if w else None, "rssi": w.get("rssi") if w else None,
                       "oct": (now, oc[0], oc[1], pa["index"]) if oc else None})
-        while _ring and now - _ring[0]["t"] > RING_S:
+        while _ring and not 0 <= now - _ring[0]["t"] <= RING_S:   # مراجعة 07/12 البند 14: ختم في المستقبل (رجوع الساعة) يُعدّ منتهيًا
             _ring.popleft()
     return "gw=%s ms=%s" % (gw, ms)
 
@@ -517,7 +539,7 @@ def job():
     init()
     now = time.time()
     with _ring_lock:
-        recent = [x for x in _ring if now - x["t"] <= INTERVAL + 5]
+        recent = [x for x in _ring if 0 <= now - x["t"] <= INTERVAL + 5]
     w, _ads, pa, oc = snapshot()
     s = summarize(recent)
     dns_srv = pa["dns"][0] if pa and pa["dns"] else None
@@ -630,7 +652,7 @@ _live_cache = {"t": 0.0, "v": None}
 def live_view():
     """القراءة الحية للصفحة (مخزّنة 3 ث)، وسرعة الحركة من الفرق بين طلبين متتاليين."""
     now = time.time()
-    if now - _live_cache["t"] < 3 and _live_cache["v"]:
+    if 0 <= now - _live_cache["t"] < 3 and _live_cache["v"]:
         return _live_cache["v"]
     w, ads, pa, oc = snapshot()
     cur = (now, oc[0], oc[1]) if oc else None

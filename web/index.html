@@ -1079,7 +1079,9 @@ function netLadder(d) {
   const me = `<div class="step ok" role="listitem"><span class="sn">جهازك</span><span class="sv">${w ? Q(w.signal, "%") : pa ? esc(pa.type) : "—"}</span><span class="ss">${w ? `إشارة · ${Q(w.rssi, "dBm")}` : pa ? "اتصال سلكي" : "غير متصل"}</span></div>`;
   const step = s => `<div class="step ${esc(s.state)}" role="listitem" aria-label="${esc(s.name)}: ${STEP_TXT[s.state] || ""}"><span class="sn">${s.key === "dns" ? '<bdi dir="ltr">DNS</bdi>' : esc(s.name)} <span class="tag ${s.state === "none" ? "" : esc(s.state)}">${STEP_TXT[s.state] || ""}</span></span><span class="sv">${msQ(s.ms)}</span><span class="ss">${s.loss != null ? `فقد ${Q(s.loss, "%", s.loss < 1 && s.loss > 0 ? 1 : 0)}` : ""}${s.jit != null ? ` · تذبذب ${Q(s.jit, "ms", 1)}` : ""}${s.key === "dns" ? "زمن الاستعلام" : ""}</span></div>`;
   const first = L.find(s => s.state === "bad") || L.find(s => s.state === "warn");
-  const where = !L.length ? "لم يبدأ القياس بعد: يكتمل أول صف خلال دقيقة من تشغيل الوكيل." : !first ? "كل الدرجات سليمة: لا اختناق بين جهازك والإنترنت." : first.key === "gw" ? "الاختناق عند الدرجة الأولى: الواي فاي نفسه (الإشارة أو التداخل) لا المزوّد." : first.key === "dns" ? "الراوتر سليم والاختناق في خادم DNS: الصفحات تتأخر في البدء لا في التنزيل." : "الراوتر سليم والاختناق بعده: عند مزوّد الخدمة أو خطّه.";
+  // مراجعة 07/12 البند 23: «الراوتر سليم» لا تُقال إلا وحالته ok؛ بلا اتصال أو بلا قياس للراوتر لا يُنسب الاختناق إلى DNS
+  const gw = L.find(s => s.key === "gw");
+  const where = !L.length ? "لم يبدأ القياس بعد: يكتمل أول صف خلال دقيقة من تشغيل الوكيل." : !w && !pa ? "لا اتصال بالشبكة: البطاقة غير متصلة بأي راوتر." : first && first.key !== "gw" && gw?.state !== "ok" ? "لا ردّ قياسي من الراوتر: المشكلة في الاتصال به أولًا (الواي فاي أو الكابل) قبل ما بعده." : !first ? "كل الدرجات سليمة: لا اختناق بين جهازك والإنترنت." : first.key === "gw" ? "الاختناق عند الدرجة الأولى: الواي فاي نفسه (الإشارة أو التداخل) لا المزوّد." : first.key === "dns" ? "الراوتر سليم والاختناق في خادم DNS: الصفحات تتأخر في البدء لا في التنزيل." : "الراوتر سليم والاختناق بعده: عند مزوّد الخدمة أو خطّه.";
   return `<div class="ladder" role="list" aria-label="سلّم الجودة من جهازك إلى الإنترنت">${me}${L.map(step).join("")}</div><p class="note">${where}</p>`;
 }
 function netNow(d) {
@@ -1372,7 +1374,7 @@ function commitMap(cm, thr) {
   const stepAct = x => {
     if (x.kind === "docker") { const g = (cm.stale || []).find(s => s.compose === x.name); return `<button class="btn" data-dockerstop="${esc(x.name)}" data-dockerpr="${esc(g?.pr?.state || "")}" title="إيقاف كل حاويات ${esc(x.name)} (لا حذف)">إيقاف</button>`; }
     const p = cm.projects.find(q => q.id === x.id);
-    return p?.gpu ? `<button class="btn" data-gpupurge="1" title="يُخرج نماذج LM Studio وOllama من كروت الشاشة فيتحرر التزام CUDA">فرّغ النماذج</button>` : `<a class="btn" href="#/procs" title="أغلق البرنامج الخامل من «العمليات»">العمليات</a>`;
+    return p?.unloadable ? `<button class="btn" data-gpupurge="1" title="يُخرج نماذج LM Studio وOllama من كروت الشاشة فيتحرر التزام CUDA">فرّغ النماذج</button>` : `<a class="btn" href="#/procs" title="أغلق البرنامج الخامل من «العمليات»">العمليات</a>`;
   };
   const steps = (pl.steps || []).map(x => `<div class="li"><span class="t">${x.kind === "docker" ? `إيقاف حاويات <bdi dir="ltr" translate="no">${esc(x.name)}</bdi>${x.pr ? ` (طلب ${x.pr} منتهٍ)` : ""}` : `تفريغ الحجز الخامل في «${esc(x.name)}»`}</span><span class="r">${stepAct(x)}</span><span class="d">يحرّر نحو ${Q(x.freeGB, "GB", 1)}، وبعده نحو ${Q(x.afterPct, "%", 1)}</span></div>`).join("");
   out += panel(`الوصول إلى ${pl.target ?? 40}%`, pl.target == null ? `<div class="empty">تعذّر الحساب</div>` : `<div class="kpis">${kpi("الآن", nf(cm.pct, 1), "%", `${Q(cm.usedGB, "", 1)} / ${Q(cm.limitGB, "GB", 1)}`, meter(cm.pct, thr?.commitWarn, thr?.commitBad))}${kpi("يلزم تحريره", pl.met ? "0" : nf(pl.needGB, 1), "GB", pl.met ? "تحت الهدف الآن" : "")}${kpi("الخامل القابل للتحرير", nf(pl.idleGB, 1), "GB", `أفضل ما يبلغه ${Q(pl.bestPct, "%", 1)}`)}${kpi("بديل: ملف ترحيل أكبر بـ", nf(pl.pagefileGB, 0), "GB", "يخفض النسبة لا الاستهلاك")}</div>${steps ? `<div class="list">${steps}</div>` : ""}${!pl.met && !pl.reachable ? `<div class="note">تحرير الحجز الخامل وحده لا يبلغ الهدف؛ الباقي يحتاج إغلاق برامج تعمل فعلًا أو جلسات خاملة.</div>` : ""}`, { cls: "c12", id: "commitPlan" });
@@ -1497,13 +1499,13 @@ function applyAppearance(ap) {
   try { localStorage.setItem(AP_KEY, JSON.stringify({ mode: ap.mode, palette: ap.palette })); } catch (_) { }
 }
 try { applyAppearance(JSON.parse(localStorage.getItem(AP_KEY))); } catch (_) { }   // first paint only; the server value overrides it
-async function loadAppearance() { try { const ap = await api("/api/appearance"); if (!APPEAR || ap.revision !== APPEAR.revision || ap.mode !== APPEAR.mode || ap.palette !== APPEAR.palette) { applyAppearance(ap); if (page === PAGES.ctrl) show(true); } } catch { } }
+async function loadAppearance() { try { const ap = await api("/api/appearance"); if (!APPEAR || ap.revision !== APPEAR.revision || ap.mode !== APPEAR.mode || ap.palette !== APPEAR.palette) { applyAppearance(ap); if (page === PAGES.ctrl && !dirtyForm($("#main"))) show(true); } } catch { } }   // مراجعة 07/12 البند 17: لا يُمسح تعديل غير محفوظ
 darkMq.addEventListener("change", () => { if (APPEAR?.mode === "auto") applyAppearance(APPEAR); });
 $("#theme").onclick = async () => {
   const cur = await api("/api/appearance").catch(() => APPEAR) || { mode: "auto", palette: "teal", revision: 0 }, next = { ...cur, mode: document.documentElement.dataset.theme === "dark" ? "light" : "dark" };
   applyAppearance(next);
   try { const r = await post("/api/appearance", next); applyAppearance(r); } catch (e) { toast("تعذّر حفظ المظهر: " + e.message, true); }
-  show(true);
+  if (!dirtyForm($("#main"))) show(true);
 };
 loadAppearance(); setInterval(loadAppearance, 20000);
 

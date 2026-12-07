@@ -110,6 +110,14 @@ class ScoreTests(unittest.TestCase):
         both = dict(failed, last="2020-01-01T00:00:00+00:00")
         self.assertEqual(self.backup_part(tasks=[both, good])["pts"], 5)
 
+    def test_missing_backup_task_is_bad_not_dropped(self):
+        # مراجعة 07/12 البند 21: مهمة النسخ المحلية حُذفت والمجدول مقروء؛ لا 10/10 من الخارجية وحدها
+        other = {"enabled": True, "result": 0, "group": "cpu", "label": "أخرى", "last": datetime.fromtimestamp(self.now, timezone.utc).isoformat()}
+        gone = {"enabled": True, "missing": True, "group": "backup", "label": "نسخ القاعدة"}
+        part = self.backup_part(tasks=[other, gone], external=self.ext())
+        self.assertEqual(part["pts"], 5)
+        self.assertIn("نسخ القاعدة", part["why"])
+
     def backup_part(self, **changes):
         return next(p for p in self.run_score(**changes)["parts"] if p["key"] == "backup")
 

@@ -124,16 +124,23 @@ def build_score(metrics, tasks, probe_ts, hardware, updates_ts, updates, gpu, no
     add("tasks", "المهام المجدولة", max(0, 15 - 5 * recent_bad - 2 * (len(bad) - recent_bad)) if task_data else None,
         15, why if task_data else "بيانات المهام غير مكتملة", now if task_data else None)
     backups = [t for t in enabled if t.get("group") == "backup"]
-    tasks_known = bool(backups) and all(not t.get("missing") and isinstance(t.get("result"), int) for t in backups)
-    old_backups = [t for t in backups if age_hours(t) > 36 or age_hours(t) < -1 / 60 or t.get("result") not in (0, 267009)]
-    status_bad = [(t, why) for t in backups if t not in old_backups for why in [status_problem(t, now)] if why]
+    readable = lambda t: not t.get("missing") and isinstance(t.get("result"), int)   # noqa: E731
+    # مراجعة 07/12 البند 21: مهمة نسخ مفقودة أو بلا نتيجة والمجدول مقروء = وحدة سيئة تُذكر باسمها؛ كانت تُسقط مهام النسخ كلها
+    # فينال البند 10/10 «حديثة» من النسخة الخارجية وحدها. إن لم يُقرأ المجدول أصلًا فلا حكم على المهام (كما كان).
+    reading_ok = any(readable(t) for t in enabled)
+    known = [t for t in backups if readable(t)]
+    unknown = [t for t in backups if not readable(t)] if reading_ok else []
+    tasks_known = bool(known) or bool(unknown)
+    old_backups = [t for t in known if age_hours(t) > 36 or age_hours(t) < -1 / 60 or t.get("result") not in (0, 267009)]
+    status_bad = [(t, why) for t in known if t not in old_backups for why in [status_problem(t, now)] if why]
     ext_bad = external_problem(external, now)
-    units = (len(backups) if tasks_known else 0) + (1 if external else 0)
-    bad_units = (len(old_backups) + len(status_bad) if tasks_known else 0) + (1 if ext_bad else 0)
+    units = len(known) + len(unknown) + (1 if external else 0)
+    bad_units = len(old_backups) + len(status_bad) + len(unknown) + (1 if ext_bad else 0)
     backups_known = tasks_known or bool(external)
     backup_points = (10 if not bad_units else 5 if bad_units < units else 0) if backups_known else None
-    reasons = ((["نسخة قديمة أو مهمة فاشلة: " + names(old_backups)] if old_backups else [])
-               + ["%s: %s" % (names([t]), why) for t, why in status_bad] if tasks_known else []) + ([ext_bad] if ext_bad else [])
+    reasons = ((["مهمة نسخ مفقودة أو بلا نتيجة: " + names(unknown)] if unknown else [])
+               + (["نسخة قديمة أو مهمة فاشلة: " + names(old_backups)] if old_backups else [])
+               + ["%s: %s" % (names([t]), why) for t, why in status_bad] + ([ext_bad] if ext_bad else []))
     add("backup", "النسخ الاحتياطي", backup_points, 10,
         "؛ ".join(reasons) if reasons else "حديثة" if backups_known else "لم تثبت حالة النسخ الاحتياطي",
         now if backups_known else None)
