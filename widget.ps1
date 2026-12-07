@@ -1161,15 +1161,38 @@ public static class WF {
         if (IsIconic(h)) ShowWindow(h, 9);
         return SetForegroundWindow(h);
     }
+    // مراجعة 07/12: الوجهة (#/mem?plan=1) تصل إلى نافذة الغلاف المفتوحة برسالة WM_COPYDATA موسومة؛ الغلاف وحده يردّ بالوسم
+    // بعد التحقق من الجزء وتعيين location.hash. Edge --app لا يعرفها فيردّ 0، فيبقى للمستدعي التلميح. المهلة لا تجمّد الويدجت
+    [StructLayout(LayoutKind.Sequential)] struct COPYDATASTRUCT { public IntPtr dwData; public int cbData; public IntPtr lpData; }
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint message, IntPtr w, ref COPYDATASTRUCT l, uint flags, uint timeout, out IntPtr result);
+    public const int NavTag = 0x4D57;
+    public static bool Navigate(string title, string hash) {
+        if (String.IsNullOrEmpty(hash) || hash.Length > 128) return false;
+        long target = PickOne(Candidates(title), GetForegroundWindow().ToInt64());
+        if (target == 0) return false;
+        IntPtr buf = Marshal.StringToHGlobalUni(hash);
+        try {
+            var cds = new COPYDATASTRUCT();
+            cds.dwData = new IntPtr(NavTag); cds.cbData = hash.Length * 2; cds.lpData = buf;
+            IntPtr result;
+            if (SendMessageTimeout(new IntPtr(target), 0x004A, IntPtr.Zero, ref cds, 0x0002, 1500, out result) == IntPtr.Zero) return false;   // SMTO_ABORTIFHUNG
+            return result.ToInt64() == NavTag;
+        } finally { Marshal.FreeHGlobal(buf); }
+    }
 }
 '@
-# النافذة المفتوحة تُنشَّط كما هي (لا تُفتح ثانية)؛ وإلا تُفتح بتذكرة وبصفحة اختيارية: التحويل 302 بعد التذكرة يحفظ الجزء بعد #
+# الجزء بعد # ثابت من الكود فقط (صفحة ووسيط واحد بحروف صغيرة)؛ يُتحقق منه قبل سطر الأمر وقبل إرساله إلى النافذة المفتوحة
+function Test-DashHash([string]$hash) { return [bool]($hash -cmatch '^#/[a-z]+(\?[a-z]+=[a-z0-9]+)?\z') }
+# النافذة المفتوحة تُنشَّط كما هي (لا تُفتح ثانية) وتنتقل إلى الوجهة إن طُلبت؛ وإلا تُفتح بتذكرة وبصفحة اختيارية: التحويل 302 بعد التذكرة يحفظ الجزء بعد #
 function Show-Dash([string]$hash = '', [string]$openHint = '') {
     try {
         $m = [regex]::Match([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'web\index.html'), [Text.Encoding]::UTF8), '<title>(.*?)</title>')
         if ($m.Success -and [WF]::Exists($m.Groups[1].Value.Trim())) {
-            [void][WF]::Activate($m.Groups[1].Value.Trim())
-            if ($openHint) { Show-Toast $openHint }
+            $t = $m.Groups[1].Value.Trim()
+            [void][WF]::Activate($t)
+            # الغلاف يؤكد الانتقال فلا حاجة إلى التلميح؛ نافذة Edge الاحتياطية لا تنتقل فيبقى التلميح يدلّ على الوجهة
+            $moved = $false; if ($hash -and (Test-DashHash $hash)) { try { $moved = [WF]::Navigate($t, $hash) } catch { $moved = $false } }
+            if ($openHint -and -not $moved) { Show-Toast $openHint }
             return
         }
     } catch { Show-Toast 'تعذّر تحديد نافذة التطبيق بأمان'; return }
@@ -1179,7 +1202,7 @@ function Show-Dash([string]$hash = '', [string]$openHint = '') {
 $UI.open.Add_Click({ Show-Dash })
 function Open-Dash([string]$tk, [string]$hash = '') {
     if (-not $tk) { Show-Toast 'الخادم غير متصل'; return }
-    if ($hash -notmatch '^(#/[a-z]+(\?[a-z]+=[a-z0-9]+)?)?$') { $hash = '' }   # جزء ثابت من الكود فقط؛ لا يدخل سطر الأمر غير المتوقع
+    if ($hash -and -not (Test-DashHash $hash)) { $hash = '' }   # جزء ثابت من الكود فقط؛ لا يدخل سطر الأمر غير المتوقع
     $url = "http://127.0.0.1:47832/?k=$tk$hash"
     $edge = @('C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe', 'C:\Program Files\Microsoft\Edge\Application\msedge.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
     $UI.open.Content = $script:txtClose

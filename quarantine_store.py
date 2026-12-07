@@ -348,11 +348,12 @@ class QuarantineStore:
         A failed row whose content is still in the quarantine is retried (a file in use at the last purge); one whose content
         is gone is left to _sweep."""
         count, amount, capped = 0, 0, 0
+        cap_ids = set()
         with self._operation():
             rows = self._rows("SELECT * FROM quarantine WHERE status IN ('held','failed')" + ("" if force else " AND expires<=?"), () if force else (int(time.time()),))
             if not force and cap_bytes is not None and cap_bytes >= 0:
                 extra = self._over_cap(cap_bytes)
-                capped = len(extra)
+                cap_ids = {r["id"] for r in extra}   # مراجعة 07/12 البند 30: يُعدّ منها ما حُذف فعلًا لا ما اختير للحذف
                 rows += extra
             guard = safedel.Root(self.root)
             for row in rows:
@@ -373,6 +374,7 @@ class QuarantineStore:
                     self._mark(row["id"], "purged", expected="purging")
                     count += 1
                     amount += row["bytes"] or 0
+                    capped += row["id"] in cap_ids
                 except OSError as exc:
                     self._mark(row["id"], "failed", error=((PURGE_STARTED + ": ") if started else "") + str(exc)[:180])
             dirs, rows = self._sweep()

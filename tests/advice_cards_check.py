@@ -95,6 +95,31 @@ class AlertsLog(unittest.TestCase):
         log = insight.alerts_payload()["log"]
         self.assertEqual({x["source"] for x in log}, set(srcs))
 
+    def test_commit_jumps_are_merged_per_hour_and_do_not_crowd_out_others(self):
+        # مراجعة 07/12 البند 30: 26 من 40 سطرًا كانت قفزات التزام فأُزيحت تنبيهات الشبكة والصحة
+        rows = [(10_000 - i * 60, "commit", "warn", "الالتزام: p%d قفز 400 MB" % i, "") for i in range(60)]   # 60 قفزة في ساعة
+        rows.insert(5, (10_000 - 290, "net", "warn", "انقطاع الشبكة", ""))
+        rows += [(10_000 - 3700 - i, "health", "bad", "صحة %d" % i, "") for i in range(3)]
+        rows.sort(key=lambda r: -r[0])
+        out = insight._merge_commit_alerts(rows)
+        commits = [x for x in out if x["source"] == "commit"]
+        self.assertEqual(len(commits), 1)
+        self.assertIn("و59 قفزة أخرى", commits[0]["title"])
+        self.assertEqual({x["source"] for x in out}, {"commit", "net", "health"})
+        self.assertEqual(len(out), 5)
+        two = insight._merge_commit_alerts([(100, "commit", "warn", "a", ""), (90, "commit", "warn", "b", ""), (80, "commit", "warn", "c", ""),
+                                            (-5000, "commit", "warn", "d", None)])
+        self.assertEqual([x["title"] for x in two], ["a (وقفزتان أخريان خلال ساعة)", "d"])
+        self.assertEqual(insight._ar_more_jumps(3), "و3 قفزات أخرى")
+
+    def test_reaper_log_rotation_reads_from_start(self):
+        # مراجعة 07/12 البند 27: سجل دُوِّر بعد أخذ الموضع فصار أقصر منه: يُقرأ من أوله لا تُعلَن مهلة كاذبة
+        p = os.path.join(TMP, "machinecare.log")
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("Reaper start\nReaper done: mode=dry\n")
+        self.assertEqual(len(insight._reaper_lines(p, 10_000)), 2)
+        self.assertEqual(insight._reaper_lines(p, os.path.getsize(p)), [])
+
     def test_frontend_labels_every_alert_source(self):
         src = open(os.path.join(ROOT, "web", "index.html"), encoding="utf-8").read()
         labels = re.search(r"const SRC = \{([^}]*)\}", src).group(1)

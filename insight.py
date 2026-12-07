@@ -605,15 +605,49 @@ def power_payload(rng="24h"):
 ALERT_SOURCES = ("cpu", "health", "guard", "fix", "commit", "disk", "boot", "localai", "net", "audit", "updates")
 
 
+ALERT_LOG_MAX = 40
+ALERT_FETCH = 400          # يُقرأ أكثر من المعروض كي يبقى بعد دمج قفزات الالتزام ما يملأ السجل من المصادر الأخرى
+COMMIT_MERGE_S = 3600      # قفزات الالتزام المتتالية خلال ساعة من أحدثها تُعرض سطرًا واحدًا
+
+
+def _ar_more_jumps(n):
+    """«وقفزة أخرى» و«وقفزتان أخريان» و«و3 قفزات أخرى» و«و11 قفزة أخرى»."""
+    if n == 1:
+        return "وقفزة أخرى"
+    if n == 2:
+        return "وقفزتان أخريان"
+    return "و%d %s أخرى" % (n, "قفزات" if 3 <= n % 100 <= 10 else "قفزة")
+
+
+def _merge_commit_alerts(rows, window=COMMIT_MERGE_S, cap=ALERT_LOG_MAX):
+    """مراجعة 07/12 البند 30: قفزات الالتزام (مصدر commit، حدّ لكل اسم عملية لا للمصدر كله) ملأت 26 من 40 سطرًا فأزاحت
+    تنبيهات الشبكة والصحة. الصفوف تنازلية بالوقت؛ كل قفزة تقع خلال window من أحدث قفزة معروضة تُدمج فيها ويُذكر عددها
+    في عنوانها، وصفوف المصادر الأخرى لا تُمسّ. يعيد [{ts, source, sev, title, detail}] بحدّ cap."""
+    out, head, merged = [], None, {}
+    for ts, src, sev, title, detail in rows:
+        if src == "commit":
+            if head is not None and 0 <= head["ts"] - ts < window:
+                merged[id(head)] = merged.get(id(head), 0) + 1
+                continue
+            head = {"ts": ts, "source": src, "sev": sev, "title": title, "detail": (detail or "")[:240]}
+            out.append(head)
+        else:
+            out.append({"ts": ts, "source": src, "sev": sev, "title": title, "detail": (detail or "")[:240]})
+    for r in out:
+        n = merged.get(id(r))
+        if n:
+            r["title"] = "%s (%s خلال ساعة)" % (r["title"], _ar_more_jumps(n))
+    return out[:cap]
+
+
 def alerts_payload():
     with db._lock:
         c = db.conn()
         rows = c.execute("SELECT ts,source,severity,title,detail FROM events WHERE source IN (%s) AND severity IN ('warn','error','crit','bad') "
-                         "ORDER BY ts DESC LIMIT 40" % ",".join("?" * len(ALERT_SOURCES)), ALERT_SOURCES).fetchall()
+                         "ORDER BY ts DESC LIMIT %d" % (",".join("?" * len(ALERT_SOURCES)), ALERT_FETCH), ALERT_SOURCES).fetchall()
         if not rows:
-            rows = c.execute("SELECT ts,source,severity,title,detail FROM events WHERE severity!='info' ORDER BY ts DESC LIMIT 40").fetchall()
-    return {"cfg": alertcfg.get(), "defaults": alertcfg.DEFAULTS, "limits": alertcfg.LIMITS,
-            "log": [{"ts": r[0], "source": r[1], "sev": r[2], "title": r[3], "detail": (r[4] or "")[:240]} for r in rows]}
+            rows = c.execute("SELECT ts,source,severity,title,detail FROM events WHERE severity!='info' ORDER BY ts DESC LIMIT ?", (ALERT_FETCH,)).fetchall()
+    return {"cfg": alertcfg.get(), "defaults": alertcfg.DEFAULTS, "limits": alertcfg.LIMITS, "log": _merge_commit_alerts(rows)}
 
 
 def alerts_set(body):
@@ -775,6 +809,10 @@ def _reaper_lines(logp, pos):
     """أسطر الكانس المضافة إلى السجل بعد الموضع pos."""
     try:
         with open(logp, "rb") as f:
+            # مراجعة 07/12 البند 27: دُوِّر السجل بعد أخذ الموضع فصار أقصر منه؛ القراءة من الموضع القديم لا ترى سطر «done»
+            # فتُعلَن مهلة كاذبة، والملف الجديد كله مكتوب بعد بدء التشغيل فيُقرأ من أوله
+            if os.fstat(f.fileno()).st_size < pos:
+                pos = 0
             f.seek(pos)
             return [x for x in f.read().decode("utf-8", "replace").splitlines() if "Reaper" in x or "reaper" in x]
     except OSError:

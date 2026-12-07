@@ -67,5 +67,42 @@ class Gate(unittest.TestCase):
         self.assertFalse(space.set_auto("wintemp", True))
 
 
+class CantAccess(unittest.TestCase):
+    """مراجعة 07/12 البند 30: WinError 1920 على ServiceProfiles متوقّع؛ لا يصل إلى errlog تحذيرًا مع كل مدخل."""
+
+    def test_1920_is_counted_not_logged(self):
+        import tempfile
+        d = tempfile.mkdtemp()
+        self.addCleanup(lambda: os.rmdir(d))
+        logged = []
+
+        def refuse(_p):
+            raise OSError(None, "The file cannot be accessed by the system", None, 1920)
+        with patch.object(space.os, "scandir", refuse), patch.object(space.errlog, "swallowed", lambda: logged.append(1)):
+            self.assertEqual(space._size(d, 1e18), (0, 0))
+        self.assertEqual(logged, [])
+
+        def other(_p):
+            raise OSError(None, "other", None, 1117)   # ERROR_IO_DEVICE: يبقى مسجّلًا
+        with patch.object(space.os, "scandir", other), patch.object(space.errlog, "swallowed", lambda: logged.append(1)):
+            space._size(d, 1e18)
+        self.assertEqual(logged, [1])
+
+    def test_1920_on_an_entry_is_not_logged(self):
+        # موضع الحادثة الحيّة: os.stat للمدخل نفسه (dedupe) لا scandir
+        import shutil
+        import tempfile
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        open(os.path.join(d, "f.bin"), "wb").close()
+        logged = []
+
+        def refuse(*_a, **_k):
+            raise OSError(None, "The file cannot be accessed by the system", None, 1920)
+        with patch.object(space.os, "stat", refuse), patch.object(space.errlog, "swallowed", lambda: logged.append(1)):
+            space._size(d, 1e18, dedupe=True)
+        self.assertEqual(logged, [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

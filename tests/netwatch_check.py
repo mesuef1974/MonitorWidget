@@ -154,13 +154,38 @@ class Pure(unittest.TestCase):
 
     def test_outage_event_once_per_transition(self):
         EVENTS.clear()
-        nw._inet["down_since"] = None
+        nw._inet.update(down_since=None, pending=None, last=940)
         nw._outage_event(0, 1000)
         nw._outage_event(0, 1060)
+        nw._outage_event(0, 1120)
         nw._outage_event(1, 1300)
         nw._outage_event(1, 1360)
         self.assertEqual([e[3] for e in EVENTS], ["انقطع الإنترنت", "عاد الإنترنت"])
         self.assertIn("5 دقيقة", EVENTS[1][4])
+
+    def test_outage_event_ignores_sleep(self):
+        """مراجعة 07/12: دقيقة بلا ردّ بعد الاستيقاظ لا تُعلن؛ دقيقتان متتاليتان تُعلنان من أولاهما؛ وانقطاع قبل السكون لا يُحسب معه."""
+        EVENTS.clear()
+        nw._inet.update(down_since=None, pending=None, last=1000)
+        nw._outage_event(0, 5000)    # استيقاظ بعد سكون: الواي فاي لم يتصل بعد
+        nw._outage_event(1, 5060)
+        self.assertEqual(EVENTS, [])
+        nw._outage_event(0, 9000)    # استيقاظ آخر ثم انقطاع حقيقي يستمر
+        nw._outage_event(0, 9060)
+        nw._outage_event(0, 9120)
+        nw._outage_event(1, 9300)
+        self.assertEqual([e[3] for e in EVENTS], ["انقطع الإنترنت", "عاد الإنترنت"])
+        self.assertIn("5 دقيقة", EVENTS[1][4])
+        EVENTS.clear()
+        nw._outage_event(0, 9360)
+        nw._outage_event(0, 9420)    # انقطاع مفتوح ثم سكون ساعات ثم عودة: لا مدة تشمل السكون
+        nw._outage_event(1, 20000)
+        self.assertEqual([e[3] for e in EVENTS], ["انقطع الإنترنت"])
+
+    def test_cipher_map(self):
+        self.assertEqual(nw.CIPHER[0x101], "WEP")
+        self.assertEqual(nw.CIPHER[0x0A], "CCMP-256")
+        self.assertNotEqual(nw.CIPHER[0x100], "WEP")
 
 
 class Cycle(unittest.TestCase):

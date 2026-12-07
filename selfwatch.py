@@ -144,13 +144,26 @@ def summarize(items, bud):
     return lvl, text
 
 
+def _count(n, one, two, few, many, hundred):
+    """مطابقة العدد للمعدود بعد «قبل/منذ/عن موعده» (مراجعة 07/12 البند 25): «ساعة» و«ساعتين» و«3 ساعات» و«11 ساعة» و«100 ساعة».
+    المثنى بالياء لأن الدوالّ كلها تأتي بعد ظرف أو حرف جر؛ وما بين 11 و99 تمييز منصوب مفرد، والمئات مضاف إليه مفرد مجرور."""
+    if n == 1:
+        return one
+    if n == 2:
+        return two
+    r = n % 100
+    if 3 <= r <= 10:
+        return f"{n} {few}"
+    return f"{n} {many if r >= 11 else hundred}"
+
+
 def _dur(s):
     s = int(max(0, s))
     if s < 3600:
-        return f"{max(1, s // 60)} دقيقة"
+        return _count(max(1, s // 60), "دقيقة", "دقيقتين", "دقائق", "دقيقة", "دقيقة")
     if s < 2 * 86400:
-        return f"{s // 3600} ساعة"
-    return f"{s // 86400} يومًا"
+        return _count(s // 3600, "ساعة", "ساعتين", "ساعات", "ساعة", "ساعة")
+    return _count(s // 86400, "يوم", "يومين", "أيام", "يومًا", "يوم")
 
 
 # ------------------------------------------------------------------ قراءة النظام
@@ -327,8 +340,12 @@ def _external(now):
 def _last_task_fail(now):
     import db
     with db.ro() as c:
-        r = c.execute("SELECT ts,title FROM events WHERE source='task' AND severity='bad' AND ts>? AND ts<=? ORDER BY ts DESC LIMIT 1",
-                      (int(now - TASK_FAIL_WINDOW), int(now + 600))).fetchone()
+        # مراجعة 07/12 البند 25: الفشل الذي تلاه نجاح للمهمة نفسها (العنوان نفسه) لم يعد قائمًا فلا يُعرض 24 ساعة؛
+        # والبحث عن أحدث فشل لم يُتبع بنجاح لا عن أحدث فشل وحده، كي لا يخفي نجاحُ مهمة فشلًا قائمًا لمهمة أخرى.
+        r = c.execute("SELECT e.ts,e.title FROM events e WHERE e.source='task' AND e.severity='bad' AND e.ts>? AND e.ts<=? "
+                      "AND NOT EXISTS (SELECT 1 FROM events o WHERE o.source='task' AND o.severity='ok' AND o.title=e.title "
+                      "AND o.ts>e.ts AND o.ts<=?) ORDER BY e.ts DESC LIMIT 1",
+                      (int(now - TASK_FAIL_WINDOW), int(now + 600), int(now + 600))).fetchone()
     if not r:
         return {"key": "tasks", "label": "المهام المجدولة", "level": "ok", "text": "لا فشل في آخر 24 ساعة", "value": None}
     return {"key": "tasks", "label": "المهام المجدولة", "level": "warn", "text": "فشلت {} قبل {}".format(str(r[1]).replace("مهمة: ", ""), _dur(now - r[0])),

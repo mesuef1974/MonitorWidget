@@ -54,7 +54,9 @@ PHY = {1: "FHSS", 2: "DSSS", 3: "IR", 4: "802.11a", 5: "802.11b", 6: "802.11g", 
 GEN = {"802.11n": "WiFi 4", "802.11ac": "WiFi 5", "802.11ax": "WiFi 6", "802.11be": "WiFi 7"}
 AUTH = {1: "مفتوحة", 2: "WEP مشترك", 3: "WPA", 4: "WPA-Personal", 5: "WPA-None", 6: "WPA2-Enterprise",
         7: "WPA2-Personal", 8: "WPA3-Enterprise 192", 9: "WPA3-Personal", 10: "OWE", 11: "WPA3-Enterprise"}
-CIPHER = {0: "بلا تشفير", 1: "WEP-40", 2: "TKIP", 4: "CCMP", 5: "WEP-104", 6: "BIP", 8: "GCMP", 9: "GCMP-256", 0x100: "WEP"}
+# قيم DOT11_CIPHER_ALGORITHM (مراجعة 07/12): 0x100 = WPA_USE_GROUP/RSN_USE_GROUP لا WEP، وWEP العام 0x101، و0x0A = CCMP-256
+CIPHER = {0: "بلا تشفير", 1: "WEP-40", 2: "TKIP", 4: "CCMP", 5: "WEP-104", 6: "BIP", 8: "GCMP", 9: "GCMP-256", 0x0A: "CCMP-256",
+          0x100: "شفرة المجموعة", 0x101: "WEP"}
 WEAK_AUTH = {1, 2, 3, 4, 5}
 
 
@@ -165,9 +167,11 @@ def band_of(freq_khz, channel):
     return None
 
 
-def _bss_freq(dll, h, guid, ssid_struct, bssid):
+def _bss_freq(dll, h, guid, ssid_struct, bssid, secured=True):
+    """تردد المحطة من قائمة BSS. secured من bSecurityEnabled للاتصال الحالي (مراجعة 07/12): القائمة تُصفّى به، فتثبيته
+    True كان يُسقط محطة الشبكة المفتوحة فلا يُخزَّن ترددها ويتكرّر الاستدعاء المكلف كل قراءة."""
     lst = ctypes.c_void_p()
-    if dll.WlanGetNetworkBssList(h, ctypes.byref(guid), ctypes.byref(ssid_struct), 1, True, None, ctypes.byref(lst)) != 0 or not lst.value:
+    if dll.WlanGetNetworkBssList(h, ctypes.byref(guid), ctypes.byref(ssid_struct), 1, bool(secured), None, ctypes.byref(lst)) != 0 or not lst.value:
         return None
     try:
         hdr = WLAN_BSS_LIST.from_address(lst.value)
@@ -217,7 +221,7 @@ def wifi():
             freq = _freq_cache.get(bssid)
             if freq is None:      # قائمة المحطات تكلّف مئات الميلي ثانية؛ تردد المحطة لا يتغيّر ما دام BSSID نفسه
                 try:
-                    freq = _bss_freq(dll, h, info.InterfaceGuid, aa.dot11Ssid, bssid)
+                    freq = _bss_freq(dll, h, info.InterfaceGuid, aa.dot11Ssid, bssid, sa.bSecurityEnabled)
                 except Exception:
                     errlog.swallowed()
                     freq = None
@@ -531,7 +535,7 @@ def init(c=None):
     _inited["v"] = True
 
 
-_inet = {"down_since": None}
+_inet = {"down_since": None, "pending": None, "last": None}
 
 
 def job():
@@ -562,12 +566,24 @@ def job():
 
 
 def _outage_event(online, now):
-    """حدث «الشبكة» عند انقطاع الإنترنت (دقيقة بلا ردّ) وعند عودته بمدته؛ مرة لكل انتقال، لا كل دقيقة."""
+    """حدث «الشبكة» عند انقطاع الإنترنت (دقيقة بلا ردّ) وعند عودته بمدته؛ مرة لكل انتقال، لا كل دقيقة.
+
+    مراجعة 07/12 (منخفضة): فجوة بين دورتين أطول من netextra.GAP_S (سكون الجهاز أو توقّف الوكيل) تقطع السلسلة كما في
+    netextra.outage_runs: انقطاع مفتوح قبلها يُهمل بلا حدث عودة (مدته مجهولة)، وأول دقيقة بلا ردّ بعدها لا تُعلن حتى
+    تتبعها ثانية (بعد الاستيقاظ لا يكون الواي فاي قد اتصل بعد)؛ فلا حدث «انقطع» بعد كل استيقاظ."""
     try:
+        last, _inet["last"] = _inet.get("last"), now
+        if last is None or not (0 <= now - last <= netextra.GAP_S):
+            _inet["down_since"] = None
+            _inet["pending"] = None if online else now
+            return
         if not online and _inet["down_since"] is None:
-            _inet["down_since"] = now
+            _inet["down_since"] = _inet.get("pending") or now
+            _inet["pending"] = None
             db.add_event(int(now), "net", "warn", "انقطع الإنترنت", "لا ردّ من DNS ولا من %s" % INET_HOST)
-        elif online and _inet["down_since"] is not None:
+        elif online:
+            _inet["pending"] = None
+        if online and _inet["down_since"] is not None:
             secs = int(now - _inet["down_since"])
             _inet["down_since"] = None
             db.add_event(int(now), "net", "info", "عاد الإنترنت", "بعد انقطاع نحو %d دقيقة" % max(1, round(secs / 60)))

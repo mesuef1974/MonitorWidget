@@ -20,6 +20,7 @@ import subprocess
 import time
 
 import db
+import mwsched
 import widgetctl
 from paths import CNW, ROOT
 
@@ -164,7 +165,9 @@ def _causes_one(c, end, sec):
     """أسباب توقف واحد انتهى عند end وطال sec ثانية. النافذة من بدء التجمّد (مع هامش 15 ث لدقّة الختم) إلى نهايته."""
     a, b = int(end - sec - 15), int(end + 5)
     out = []
-    for name, ts, ms in _q(c, "SELECT name, ts, ms FROM job_runs WHERE ts >= ? AND ts - ms / 1000.0 <= ? ORDER BY ms DESC LIMIT 3", (a, b)):
+    # مراجعة 07/12 البند 26: job_runs يحفظ كل فشل ولو انتهى في 0 ث؛ المهمة القصيرة لا تُجمّد الواجهة فلا تُعدّ سببًا
+    for name, ts, ms in _q(c, "SELECT name, ts, ms FROM job_runs WHERE ts >= ? AND ts - ms / 1000.0 <= ? AND ms >= ? ORDER BY ms DESC LIMIT 3",
+                           (a, b, mwsched.HEAVY_MS)):
         out.append({"kind": "job", "text": "مهمة خلفية %s (%.0f ث)" % (name, (ms or 0) / 1000.0)})
     io = _q(c, "SELECT MAX(busy_max), MAX(MAX(COALESCE(lat_r_max,0), COALESCE(lat_w_max,0))) FROM io_min WHERE dev='_total' AND ts BETWEEN ? AND ?", (a - 60, b))
     busy, lat = (io[0] if io else (None, None))

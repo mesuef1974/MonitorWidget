@@ -297,7 +297,7 @@ const PAGES = {
       out += panel("أكبر البرامج", `<table class="tbl"><thead><tr><th>البرنامج</th><th class="n">نسخ</th><th class="n">خاصة</th><th class="n">مجموعة العمل</th></tr></thead><tbody>${d.top.slice(0, 10).map(p => `<tr><td translate="no">${esc(p.name)}</td><td class="n num">${p.n}</td><td class="n">${Q(p.privMB >= 1024 ? p.privMB / 1024 : p.privMB, p.privMB >= 1024 ? "GB" : "MB", p.privMB >= 1024 ? 1 : 0)}</td><td class="n">${Q(p.wsMB >= 1024 ? p.wsMB / 1024 : p.wsMB, p.wsMB >= 1024 ? "GB" : "MB", p.wsMB >= 1024 ? 1 : 0)}</td></tr>`).join("")}</tbody></table>`, { cls: "c12" });
       out += panel("الالتزام", c && c.usedGB != null ? `<div class="kpis">${kpi("المستخدم", nf(c.usedGB, 1), "GB", `من ${Q(c.limitGB, "GB", 1)} · ${Q(c.pct, "%", 1)}`, meter(c.pct, d.thr.commitWarn, d.thr.commitBad))}${kpi("الهامش قبل الحدّ", nf(c.headroomGB, 1), "GB", "عند نفاده تفشل طلبات الذاكرة الجديدة")}${kpi("الذروة منذ الإقلاع", nf(c.peakGB, 1), "GB")}${kpi("في العمليات المقروءة", nf(c.procsGB, 1), "GB", `${Q(c.procs)} عملية${c.skipped ? ` · ${Q(c.skipped)} محجوبة` : ""}`)}</div><table class="tbl"><thead><tr><th>البرنامج</th><th class="n">PID</th><th class="n">الالتزام</th><th class="n">مجموعة العمل</th><th></th></tr></thead><tbody>${(c.top || []).map(p => `<tr><td translate="no">${esc(p.name)}</td><td class="n num">${p.pid}</td><td class="n">${Q(p.commitMB >= 1024 ? p.commitMB / 1024 : p.commitMB, p.commitMB >= 1024 ? "GB" : "MB", p.commitMB >= 1024 ? 1 : 0)}</td><td class="n">${Q(p.wsMB >= 1024 ? p.wsMB / 1024 : p.wsMB, p.wsMB >= 1024 ? "GB" : "MB", p.wsMB >= 1024 ? 1 : 0)}</td><td><button class="btn" data-procclose="${p.pid}" data-procname="${esc(p.name)}" data-proccreated="${esc(p.created || "")}" data-procmb="${p.commitMB}" title="إغلاق هذه العملية بتأكيد: الطريق الوحيد لخفض التزامها">إغلاق</button></td></tr>`).join("") || `<tr><td colspan="5" class="empty">لا عمليات</td></tr>`}</tbody></table>` : `<div class="empty">تعذّر قراءة الالتزام</div>`, { cls: "c8", meta: "أعلى 10 عمليات التزامًا (PrivateUsage)" });
       out += commitMap(cm, d.thr);
-      out += panel("ما الذي يخفّض الالتزام؟", `<div class="list"><div class="li"><span class="t">إغلاق البرنامج</span><span class="d">يحرّر التزامه كاملًا فورًا؛ زر «إغلاق» في الجدول يفعل ذلك بتأكيد.</span></div><div class="li"><span class="t">تحرير البرنامج ذاكرته بنفسه</span><span class="d">لا سيطرة عليه من الخارج.</span></div><div class="li"><span class="t">تكبير ملف الصفحات</span><span class="d">يرفع الحدّ فتنخفض النسبة، ولا ينقص الرقم.</span></div></div><p class="note">تنظيف الذاكرة بأوضاعه الثلاثة يخفّض الذاكرة الفعلية المستخدمة لا الالتزام: الصفحات تنتقل إلى الاحتياطي أو ملف الصفحات وتبقى ملتزمة لصاحبها. عند بلوغ الحدّ تفشل البرامج في طلب ذاكرة جديدة ولو بقيت ذاكرة فعلية حرّة.</p>`, { cls: "c4" });
+      out += panel("ما الذي يخفّض الالتزام؟", `<div class="list"><div class="li"><span class="t">إغلاق البرنامج</span><span class="d">يحرّر التزامه كاملًا فورًا؛ زر «إغلاق» في الجدول يفعل ذلك بتأكيد.</span></div><div class="li"><span class="t">تحرير البرنامج ذاكرته بنفسه</span><span class="d">لا سيطرة عليه من الخارج.</span></div><div class="li"><span class="t">تكبير ملف الصفحات</span><span class="d">يرفع الحدّ فتنخفض النسبة، ولا ينقص الرقم.</span></div></div><p class="note">تفريغ مجموعات العمل (تنظيف الذاكرة) يخفّض الذاكرة الفعلية المستخدمة لا الالتزام: الصفحات تنتقل إلى الاحتياطي أو ملف الصفحات وتبقى ملتزمة لصاحبها. عند بلوغ الحدّ تفشل البرامج في طلب ذاكرة جديدة ولو بقيت ذاكرة فعلية حرّة.</p>`, { cls: "c4" });
       return out;
     },
     after([d]) {
@@ -356,7 +356,7 @@ const confirmDlg = (text, okLabel = "تأكيد", danger = false) => new Promise
 });
 const ERR_AR = { "not allowed": "غير مسموح", "update task": "مهمة تحديث؛ تعطيلها يوقف تحديثات الأمن فلا يُعطَّل من هنا", "job running": "المهمة تعمل الآن؛ انتظر انتهاءها ثم أعد المحاولة", "bad name": "اسم غير صالح", "bad action": "إجراء غير صالح", "bad tier": "مستوى غير صالح", confirm_required: "يلزم تأكيد العملية", "bad params": "معاملات غير صالحة", protected: "عملية محمية لا تُغلق من هنا", not_found: "العملية لم تعد موجودة", name_mismatch: "تبدّلت العملية على هذا المعرّف؛ حدّث الصفحة", created_mismatch: "أُعيد استعمال هذا المعرّف لعملية أحدث؛ حدّث الصفحة", not_owner: "عملية نظام أو خدمة لا يملكها المستخدم؛ لا تُغلق من هنا", access_denied: "عملية محمية تعذّر فتحها؛ أغلقها من مدير المهام إن لزم",
   candidates_changed: "تغيّرت الملفات المرشّحة للحذف منذ المعاينة؛ أعد المعاينة", "seen_mb required": "عاين أولاً قبل التنفيذ", "a manual cleanup is already running": "تنظيف يدوي يعمل الآن", "clean already running": "تنظيف آخر يعمل الآن",
-  "gpu purge already running": "تفريغ ذاكرة الشاشة يعمل الآن", "net diagnose already running": "تشخيص آخر يعمل الآن", "net maint already running": "إجراء صيانة آخر يعمل الآن", "net scan already running": "مسح آخر يعمل الآن", "net scan cooldown": "انتظر ثوانيَ قبل مسح جديد", "net sec already running": "فحص آخر يعمل الآن", "no dns server": "لا خادم DNS للمحوّل", unauthorized: "انتهت الجلسة", "bad origin": "مصدر الطلب غير مسموح" };
+  "gpu purge already running": "تفريغ ذاكرة الشاشة يعمل الآن", "net diagnose already running": "تشخيص آخر يعمل الآن", "net maint already running": "إجراء صيانة آخر يعمل الآن", "net scan already running": "مسح آخر يعمل الآن", "net scan cooldown": "انتظر ثوانيَ قبل مسح جديد", "net audit already running": "فحص التسريع يعمل الآن", "net audit cooldown": "انتظر قليلًا قبل فحص تسريع جديد", "net sec already running": "فحص آخر يعمل الآن", "no dns server": "لا خادم DNS للمحوّل", unauthorized: "انتهت الجلسة", "bad origin": "مصدر الطلب غير مسموح" };
 // confirmed: المستدعي عرض على المالك حوار تأكيد لهذا الفعل بعينه قبل الطلب، فيُعاد الطلب برمز 428 مباشرة.
 // بدونه لا يُعاد الطلب آليًّا أبدًا: الخادم طلب تأكيدًا لفعل هدّام، فيرى المالك حوارًا أولًا، وإن رفضه لا يُرسل الرمز
 async function post(path, body, confirmed = false) {
@@ -568,7 +568,9 @@ function ruleDetail(s) {
   if (kv.free && kv.threshold) out.push(`الحر ${ltrSpan(kv.free + " GB")} فوق العتبة ${ltrSpan(kv.threshold + " GB")}`);
   return out.join(" · ") || ltrSpan(s);
 }
-const SRC = { cpu: "المعالج", mem: "الذاكرة", disk: "القرص", gpu: "الرسوميات", boot: "الإقلاع", task: "المهام", localai: "الذكاء المحلي", guard: "الحارس", trim: "تنظيف الذاكرة", commit: "الالتزام", net: "الشبكة", health: "الصحة", fix: "الإصلاح", audit: "فحص الإقلاع", updates: "مهام التحديث" };   // مصادر سجل التنبيهات (db.add_event) بالعربية
+const SRC = { cpu: "المعالج", mem: "الذاكرة", disk: "القرص", gpu: "الرسوميات", boot: "الإقلاع", task: "المهام", localai: "الذكاء المحلي", guard: "الحارس", trim: "تنظيف الذاكرة", commit: "الالتزام", net: "الشبكة", health: "الصحة", fix: "الإصلاح", audit: "فحص الإقلاع", updates: "مهام التحديث", self: "المرصد", widget: "الويدجت", cleanup: "تنظيف القرص", reaper: "الكانس" };   // مصادر سجل التنبيهات (db.add_event) بالعربية
+const JOB_ST = { ok: ["سليم", "ok"], slow: ["بطيء", "warn"], error: ["فشل", "bad"], interrupted: ["انقطع", "warn"] };   // last_status في mwsched.py؛ interrupted: علامة «يعمل» قطعها توقف الوكيل (لا فشل)
+const TIER_AR = { daily: "يومي", weekly: "أسبوعي", monthly: "شهري", quarterly: "ربع سنوي" };   // مستويات التنظيف (cleanup_runs.tier وقواعد الأتمتة)
 const stack = (items, pal) => `<div class="stackbar">${items.map((c, i) => `<i title="${esc(c.label)}" style="flex:${Math.max(c.v, .001)};background:${pal[i % pal.length]}"></i>`).join("")}</div>`;
 const PAL = ["var(--accent2)", "var(--accent)", "var(--violet)", "var(--warn)", "var(--c5)", "var(--c6)", "var(--c7)", "var(--c8)"];
 const pager = (id, total, size, off) => `<div class="pager"><button class="btn" data-pg="${id}" data-off="${Math.max(0, off - size)}" ${off <= 0 ? "disabled" : ""}>السابق</button><span class="note">${Q(total ? off + 1 : 0)}–${Q(Math.min(total, off + size))} من ${Q(total)}</span><button class="btn" data-pg="${id}" data-off="${off + size}" ${off + size >= total ? "disabled" : ""}>التالي</button></div>`;
@@ -936,7 +938,7 @@ Object.assign(PAGES, {
     render([d, mini, w, j]) {
       if (!d && !j) return nodata("الأتمتة");
       const rulesHtml = d ? (() => {
-        const tiers = [["daily", "يومي"], ["weekly", "أسبوعي"], ["monthly", "شهري"], ["quarterly", "ربع سنوي"]], last = d.ruleLast || {};
+        const tiers = Object.entries(TIER_AR), last = d.ruleLast || {};
         return tiers.map(([k, l]) => { const rs = d.rules.filter(r => r.tier === k); if (!rs.length) return ""; const ti = mini?.tiers?.[k]; return panel("مستوى " + l, (ti ? `<div class="row-sw"><span>${esc(ti.schedule || "")} · التالي ${whenIso(ti.next)}${ti.paused ? ' <span class="tag warn">متوقف مؤقتًا</span>' : ""}</span><span class="acts">${d.manual?.running && d.manual.tier === k ? '<span class="tag warn">يعمل الآن</span>' : `<button class="btn" data-runtier="${k}" data-dry="1">${k === "quarterly" ? "تشغيل التقرير" : "تجربة"}</button>${k === "quarterly" ? "" : `<button class="btn primary" data-runtier="${k}" data-dry="0">تنفيذ فعلي</button>`}`}<span class="note">إيقاف المستوى</span>${sw(!!ti.paused, `data-tier="${k}"`, `إيقاف المستوى ${l} مؤقتًا`)}</span></div>` : "") + `<table class="tbl"><thead><tr><th>القاعدة</th><th>الإجراء</th><th>الوصف وما تمسّه</th><th>آخر نتيجة</th><th></th></tr></thead><tbody>${rs.map(r => { const x = last[r.id], st = x && (RULE_ST[x.status] || [esc(x.status), sev(x.status)]), det = x && ruleDetail(x.detail); return `<tr><td><b>${esc(r.id)}</b></td><td><span class="tag">${esc(RULE_ACT[r.action] || r.action)}</span></td><td class="note mw-420">${esc(r.description || "")}${ruleCrit(r)}</td><td>${x ? `<span class="tag ${st[1]}">${st[0]}</span> <span class="note">${x.bytes ? Q(x.bytes / 1048576, "MB", 1) + " · " : ""}${whenIso(x.ts)}</span>${det ? `<div class="note">${det}</div>` : ""}` : "—"}</td><td>${sw(r.enabled, `data-rule="${esc(r.id)}"`, `القاعدة ${r.id}`)}</td></tr>`; }).join("")}</tbody></table>`, { meta: `${Q(rs.filter(r => r.enabled).length)} / ${Q(rs.length)} مفعّلة` }); }).join("");
       })() : nodata("القواعد");
       const tasksHtml = d ? (() => {
@@ -944,7 +946,7 @@ Object.assign(PAGES, {
         const names = { clean: "التنظيف", mem: "الذاكرة والمراقبة", backup: "النسخ الاحتياطي", other: "أخرى" };
         return winGuard(w) + Object.entries(groups).map(([g, ts]) => panel(names[g] || g, `<table class="tbl"><thead><tr><th>المهمة</th><th>الجدول</th><th>آخر تشغيل</th><th>التالي</th><th>النتيجة</th><th></th></tr></thead><tbody>${ts.map(t => `<tr><td><b>${esc(t.label || t.name)}</b><div class="note" translate="no"><bdi dir="ltr">${esc(t.name)}</bdi></div></td><td>${esc(t.schedule || "—").replace(/(\d{4})-(\d{2})-(\d{2})( \d{2}:\d{2})?/g, (m, y, mo, d, hm) => `<bdi dir="ltr">${d}/${mo}/${y}${hm || ""}</bdi>`)}</td><td class="note">${whenIso(t.last)}</td><td class="note">${whenIso(t.next)}</td><td>${t.missing ? '<span class="tag bad">مفقودة</span>' : t.result === 0 ? '<span class="tag ok">نجحت</span>' : `<span class="tag warn">${esc(t.result)}</span>`}</td><td><div class="acts end">${t.needsAdmin ? '<span class="tag">تحتاج مدير</span>' : `${t.canRun ? `<button class="btn" data-task="run" data-p="${esc(t.path)}" data-n="${esc(t.name)}">تشغيل الآن</button>` : ""}${sw(t.enabled, `data-task="toggle" data-p="${esc(t.path)}" data-n="${esc(t.name)}"`, `جدولة ${t.label || t.name}`)}`}</div></td></tr>`).join("")}</tbody></table>`)).join("");
       })() : nodata("المهام");
-      return rulesHtml + tasksHtml + panel("المهام الخلفية", j ? `<table class="tbl"><thead><tr><th>المهمة</th><th class="n">كل</th><th>آخر تشغيل</th><th>الحالة</th><th class="n">التالي</th><th></th></tr></thead><tbody>${j.jobs.map(x => `<tr><td><b>${esc(x.name)}</b></td><td class="n">${dur(x.interval_s)}</td><td class="note">${when(x.last_end)} · ${Q(x.last_ms / 1000, "ث", 1)}</td><td><span class="tag ${x.last_status === "ok" ? "ok" : "bad"}">${esc(x.last_status || "—")}</span> <span class="note">${Q(x.runs)} تشغيل · ${Q(x.fails)} فشل</span></td><td class="n note">${when(x.next_run)}</td><td><button class="btn" data-job="${esc(x.name)}">تشغيل</button></td></tr>`).join("")}</tbody></table>` : '<div class="empty">غير متاح</div>');
+      return rulesHtml + tasksHtml + panel("المهام الخلفية", j ? `<table class="tbl"><thead><tr><th>المهمة</th><th class="n">كل</th><th>آخر تشغيل</th><th>الحالة</th><th class="n">التالي</th><th></th></tr></thead><tbody>${j.jobs.map(x => `<tr><td><b>${esc(x.name)}</b></td><td class="n">${dur(x.interval_s)}</td><td class="note">${when(x.last_end)} · ${Q(x.last_ms / 1000, "ث", 1)}</td><td>${(st => `<span class="tag ${st[1]}">${st[0]}</span>`)(JOB_ST[x.last_status] || [x.last_status ? `<bdi dir="ltr">${esc(x.last_status)}</bdi>` : "—", x.last_status ? "bad" : ""])} <span class="note">${Q(x.runs)} تشغيل · ${Q(x.fails)} فشل</span></td><td class="n note">${when(x.next_run)}</td><td><button class="btn" data-job="${esc(x.name)}">تشغيل</button></td></tr>`).join("")}</tbody></table>` : '<div class="empty">غير متاح</div>');
     }
   },
 
@@ -954,11 +956,11 @@ Object.assign(PAGES, {
     render([h, ev, rn, di]) {
       if (!h) return nodata("السجل");
       const k = h.kpi || {};
-      let out = panel("الملخص", `<div class="kpis">${kpi("ذروة الالتزام", nf(k.commitMax), "%", `متوسط ${Q(k.commitAvg, "%", 1)}`)}${kpi("أدنى ذاكرة متاحة", Q(k.availMin, "GB", 1))}${kpi("تنظيفات الذاكرة", Q(k.trims), "", `حرّرت ${Q(k.trimFreedMB / 1024, "GB", 1)}`)}${kpi("تنظيفات القرص", Q(k.cleanups), "", `${Q(k.cleanupFiles)} ملف`)}${kpi("قياسات", Q(k.samples))}</div>`, { meta: rangeChips() });
+      let out = panel("الملخص", `<div class="kpis">${kpi("ذروة الالتزام", nf(k.commitMax), "%", `متوسط ${Q(k.commitAvg, "%", 1)}`)}${kpi("أدنى ذاكرة متاحة", Q(k.availMin, "GB", 1))}${k.trims ? kpi("تنظيفات الذاكرة", Q(k.trims), "", `حرّرت ${Q(k.trimFreedMB / 1024, "GB", 1)}`) : ""}${kpi("تنظيفات القرص", Q(k.cleanups), "", `${Q(k.cleanupFiles)} ملف`)}${kpi("قياسات", Q(k.samples))}</div>`, { meta: rangeChips() });
       out += panel("الالتزام والفعلية", `<div id="hsChart" class="grow"></div>${legend([["var(--accent2)", "فعلية"], ["var(--violet)", "التزام", 1]])}`, { cls: "c8" });
       out += panel("يوميًا", `<table class="tbl"><thead><tr><th>اليوم</th><th class="n">التزام</th><th class="n">ذروة</th><th class="n">أدنى متاح</th></tr></thead><tbody>${(h.daily || []).slice(0, 7).map(x => `<tr><td>${esc(x.day)}</td><td class="n">${Q(x.commit_avg, "%", 1)}</td><td class="n">${Q(x.commit_max, "%")}</td><td class="n">${Q(x.avail_min, "GB", 1)}</td></tr>`).join("")}</tbody></table>`, { cls: "c4" });
-      out += panel("الأحداث", `<div class="toolbar"><select class="btn" id="evSev" name="sev" aria-label="شدّة الأحداث"><option value="">كل الشدّات</option><option value="warn">تحذيرات</option><option value="err">أخطاء</option><option value="ok">نجاح</option></select><input class="inp" id="evQ" type="search" name="q" placeholder="بحث في الأحداث…" aria-label="بحث في الأحداث (Enter للبحث)" autocomplete="off" value="${esc(ui.evQ)}"></div><div class="list">${(ev?.rows || []).map(e => `<div class="li"><span class="t"><span class="tag ${sev(e.severity)}">${esc(e.source)}</span> ${esc(e.title)}</span><span class="r note">${when(e.ts)}</span><span class="d">${esc(e.detail || "")}</span></div>`).join("") || '<div class="empty">لا أحداث</div>'}</div>${pager("ev", ev?.total || 0, 12, ui.evOff)}`, { cls: "c7", meta: `${Q(ev?.total)} حدثًا` });
-      out += panel("جولات التنظيف", `<table class="tbl"><thead><tr><th>الوقت</th><th>المستوى</th><th class="n">محرَّر</th><th>الحالة</th></tr></thead><tbody>${(rn?.rows || []).map(r => `<tr><td>${when(r.ts)}</td><td>${esc(r.tier)} ${r.dry ? '<span class="tag">تجربة</span>' : ""}</td><td class="n">${Q(r.bytes_freed / 1048576, "MB", 1)}</td><td>${r.rules_failed ? `<span class="tag bad">${Q(r.rules_failed)} فشل</span>` : '<span class="tag ok">سليم</span>'}</td></tr>`).join("")}</tbody></table>${pager("run", rn?.total || 0, 8, ui.runOff)}`, { cls: "c5" });
+      out += panel("الأحداث", `<div class="toolbar"><select class="btn" id="evSev" name="sev" aria-label="شدّة الأحداث"><option value="">كل الشدّات</option><option value="warn">تحذيرات</option><option value="err">أخطاء</option><option value="ok">نجاح</option></select><input class="inp" id="evQ" type="search" name="q" placeholder="بحث في الأحداث…" aria-label="بحث في الأحداث (Enter للبحث)" autocomplete="off" value="${esc(ui.evQ)}"></div><div class="list">${(ev?.rows || []).map(e => `<div class="li"><span class="t"><span class="tag ${sev(e.severity)}">${SRC[e.source] || esc(e.source)}</span> ${esc(e.title)}</span><span class="r note">${when(e.ts)}</span><span class="d">${esc(e.detail || "")}</span></div>`).join("") || '<div class="empty">لا أحداث</div>'}</div>${pager("ev", ev?.total || 0, 12, ui.evOff)}`, { cls: "c7", meta: `${Q(ev?.total)} حدثًا` });
+      out += panel("جولات التنظيف", `<table class="tbl"><thead><tr><th>الوقت</th><th>المستوى</th><th class="n">محرَّر</th><th>الحالة</th></tr></thead><tbody>${(rn?.rows || []).map(r => `<tr><td>${when(r.ts)}</td><td>${TIER_AR[r.tier] || esc(r.tier)} ${r.dry ? '<span class="tag">تجربة</span>' : ""}</td><td class="n">${Q(r.bytes_freed / 1048576, "MB", 1)}</td><td>${r.rules_failed ? `<span class="tag bad">${Q(r.rules_failed)} فشل</span>` : '<span class="tag ok">سليم</span>'}</td></tr>`).join("")}</tbody></table>${pager("run", rn?.total || 0, 8, ui.runOff)}`, { cls: "c5" });
       if (di) out += panel("إحصاءات قاعدة البيانات", `<div class="kpis">${kpi("الحجم", Q(di.bytes / 1048576, "MB", 1))}${kpi("منذ", whenIso(new Date(di.first * 1000).toISOString()), "", "")}${kpi("SQLite", di.sqlite)}${kpi("المخطط", Q(di.schema))}</div><table class="tbl"><thead><tr><th>الجدول</th><th class="n">الصفوف</th></tr></thead><tbody>${Object.entries(di.tables).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${Q(v)}</td></tr>`).join("")}</tbody></table>`, { cls: "c12" });
       return out;
     },
@@ -1060,11 +1062,11 @@ document.addEventListener("click", async e => {
   else if (t.dataset.widget) { const show = t.getAttribute("aria-checked") !== "true"; act(() => post("/api/widget", { show }), show ? "أُظهر الويدجت" : "أُخفي الويدجت"); }
   else if (t.dataset.maint) { const on = t.getAttribute("aria-checked") === "true"; act(() => post("/api/maintenance", { on: !on }), "حُدّث وضع الصيانة"); }
   else if (t.dataset.gpupurge) { if (await confirmDlg("تفريغ ذاكرة كروت الشاشة الآن؟ تُخرَج نماذج الذكاء المحلية (LM Studio وOllama) من كل الكروت، ولا يُنهى أي برنامج.", "فرّغ")) gpuPurge(); }
-  else if (t.dataset.netdiag) { netDiag(); }
+  else if (t.dataset.netdiag) { netBusy("netdiag", netDiag); }
   else if (t.dataset.netfix) { netFix(t.dataset.netfix); }
-  else if (t.dataset.netscan) { netScan(); }
-  else if (t.dataset.netsec) { netSecCheck(); }
-  else if (t.dataset.netaudit) { netAuditRun(); }
+  else if (t.dataset.netscan) { netBusy("netscan", netScan); }
+  else if (t.dataset.netsec) { netBusy("netsec", netSecCheck); }
+  else if (t.dataset.netaudit) { netBusy("netaudit", netAuditRun); }
   else if (t.dataset.netsw) { const on = t.getAttribute("aria-checked") !== "true"; act(() => post("/api/space", { action: "elevated", kind: "net" + t.dataset.netsw, on }), "حُفظ"); }
   else if (t.dataset.gpudwm) { const on = t.getAttribute("aria-checked") !== "true"; act(() => post("/api/space", { action: "elevated", kind: "dwm", on }), "حُفظ"); }
   else if (t.dataset.job) { if (await confirmDlg(`تشغيل المهمة «${t.dataset.job}» الآن؟`, "شغّل")) act(() => post("/api/jobs/run", { name: t.dataset.job }), "بدأ التشغيل"); }
@@ -1099,9 +1101,9 @@ function netNow(d) {
 const bytes = b => b >= 1073741824 ? nf(b / 1073741824, 2) + " GB" : b >= 1048576 ? nf(b / 1048576, 0) + " MB" : nf(b / 1024, 0) + " KB";
 const dayLbl = t => new Date(t * 1000).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" });
 function netOutages(d) {
-  const L = d.outageList || [];
+  const L = d.outageList || [], total = Math.max(+d.outages || 0, L.length);   // الخادم يقطع القائمة عند 50 (netextra.payload) ويرسل العدد الكلي في outages
   if (!L.length) return '<div class="empty">لا انقطاعات للإنترنت في الفترة</div>';
-  return `<table class="tbl"><thead><tr><th>بدأ</th><th>عاد</th><th class="n">المدة</th></tr></thead><tbody>${L.slice(0, 20).map(o => `<tr><td><bdi dir="ltr">${dhm(o.start)}</bdi></td><td>${o.ongoing ? '<span class="tag bad">جارٍ الآن</span>' : `<bdi dir="ltr">${hhmm(o.end)}</bdi>`}</td><td class="n">${arN(o.mins, "دقيقة", "دقيقتان", "دقائق", "دقيقة")}</td></tr>`).join("")}</tbody></table>${L.length > 20 ? `<p class="note">وأقدم منها ${arN(L.length - 20, "انقطاع واحد", "انقطاعان", "انقطاعات", "انقطاعًا")}.</p>` : ""}`;
+  return `<table class="tbl"><thead><tr><th>بدأ</th><th>عاد</th><th class="n">المدة</th></tr></thead><tbody>${L.slice(0, 20).map(o => `<tr><td><bdi dir="ltr">${dhm(o.start)}</bdi></td><td>${o.ongoing ? '<span class="tag bad">جارٍ الآن</span>' : `<bdi dir="ltr">${hhmm(o.end)}</bdi>`}</td><td class="n">${arN(o.mins, "دقيقة", "دقيقتان", "دقائق", "دقيقة")}</td></tr>`).join("")}</tbody></table>${total > 20 ? `<p class="note">وأقدم منها ${arN(total - 20, "انقطاع واحد", "انقطاعان", "انقطاعات", "انقطاعًا")}.</p>` : ""}`;
 }
 function netUsage(d) {
   const U = [...(d.usage || [])].reverse();
@@ -1159,6 +1161,16 @@ function netMaintPanel(fx) {
     return `<div class="li"><span class="t">${ltr(t.label)}</span><span class="r">${sw(!!t.on, `data-netsw="${esc(t.key)}" title="السماح للخادم بتشغيل هذه المهمة المرتفعة"`, `السماح بـ ${t.label}`)}<button class="btn" data-netfix="${esc(t.key)}"${t.on && t.ready && !m.running ? "" : " disabled"}>نفّذ</button></span><span class="d">${esc(NET_FIX_HELP[t.key])}${why ? ` <span class="tag warn">${ltr(why)}</span>` : ""}</span></div>`;
   }).join("");
   return `${last}<div class="list">${rows}</div><p class="note">كل إجراء مهمة مرتفعة ثابتة تختار المحوّل بنفسها، ويُقاس السلّم قبله وبعده.</p>`;
+}
+// مراجعة 07/12: أزرار الشبكة تُعطَّل فور النقر حتى ينتهي الطلب والاستطلاع (لا إرسال مزدوج)، ويُعاد تعطيلها بعد كل رسم في after.
+// data-busy يميّز ما عطّلناه نحن عمّا عطّله الخادم (running أو لا خادم DNS)، فلا نُعيد تفعيل الثاني عند الانتهاء
+const NET_BUSY = new Set();
+function netBusyApply() { for (const k of NET_BUSY) document.querySelectorAll(`[data-${k}]`).forEach(b => { if (!b.disabled) { b.disabled = true; b.dataset.busy = "1"; } }); }
+async function netBusy(kind, fn) {
+  if (NET_BUSY.has(kind)) return;
+  NET_BUSY.add(kind); netBusyApply();
+  try { await fn(); }
+  finally { NET_BUSY.delete(kind); document.querySelectorAll(`[data-${kind}][data-busy]`).forEach(b => { b.disabled = false; delete b.dataset.busy; }); }
 }
 const netPoll = async (done, n, ms) => { let p = null; for (let i = 0; i < n; i++) { await new Promise(r => setTimeout(r, ms)); try { p = await api("/api/net-fix"); } catch { } if (p && done(p)) break; } return p; };
 async function netDiag() {
@@ -1259,6 +1271,7 @@ function netListeners(s) {
 }
 /* الدفعة د-2: فحص التسريع قراءةً فقط (قرار المالك: لا تعديل آلي، توصيات يدوية بمكسب مقيس فقط) */
 const AUDIT_TAG = { ok: "سليم", warn: "يُنصح", info: "للعلم" };
+const AUDIT_UNAV = { wifi: "بطاقة الواي فاي", wlanPower: "وضع توفير طاقة الواي فاي", do: "تحسين التسليم (تنزيل التحديثات)", bits: "مهام النقل في الخلفية" };   // مفاتيح *Err في مسبار netaudit.py
 function netAudit(a) {
   if (!a) return '<div class="empty">تعذّرت قراءة الفحص</div>';
   const btn = `<button class="btn primary" data-netaudit="1"${a.running ? " disabled" : ""}>${a.running ? "يفحص…" : a.ts ? "افحص مرة أخرى" : "افحص الآن"}</button>`;
@@ -1269,7 +1282,7 @@ function netAudit(a) {
   const dns = (a.dns || []).length ? `<h3 class="sub"><bdi dir="ltr">DNS</bdi></h3><table class="tbl"><thead><tr><th>الخادم</th><th class="n">اسم مألوف</th><th class="n">اسم جديد</th><th class="n">إخفاق</th></tr></thead><tbody>${a.dns.map(r => `<tr><td><bdi dir="ltr">${esc(r.ip)}</bdi> ${r.current ? '<span class="tag">الحالي</span>' : `<span class="note">${esc(r.name)}</span>`}${a.pick && a.pick.ip === r.ip ? ' <span class="tag warn">أسرع</span>' : ""}</td><td class="n">${ms(r.warm)}</td><td class="n">${ms(r.cold)}</td><td class="n num">${r.fail}</td></tr>`).join("")}</tbody></table><p class="note">«اسم جديد» يجبر الخادم على الحلّ من جديد، وهو الفرق الذي يُحسّ عند فتح موقع لأول مرة. الوسيط من جولتين.</p>` : "";
   const w = a.wifi, known = (w?.rows || []).filter(r => r.known);
   const wifi = w && w.name ? `<h3 class="sub">بطاقة الواي فاي${a.wifiPrimary ? "" : ' <span class="tag">ليست مسار الحركة الآن</span>'}</h3><table class="tbl"><tbody>${known.map(r => `<tr><td translate="no"><bdi dir="ltr">${esc(r.kw)}</bdi></td><td>${esc(r.text)}</td></tr>`).join("")}</tbody></table>` : "";
-  const un = (a.unavailable || []).length ? `<p class="note">غير متاح: ${esc(a.unavailable.join("، "))}.</p>` : "";
+  const un = (a.unavailable || []).length ? `<p class="note">تعذّرت قراءة: ${a.unavailable.map(k => AUDIT_UNAV[k] || `<bdi dir="ltr">${esc(k)}</bdi>`).join("، ")}.</p>` : "";
   return head + (a.err ? `<p class="note">${esc(a.err)}</p>` : "") + `<div class="list">${notes}</div>` + dns + wifi + un;
 }
 async function netAuditRun() {
@@ -1323,6 +1336,7 @@ Object.assign(PAGES, {
       return out;
     },
     after([d]) {
+      netBusyApply();
       if (!d || !d.series?.ts?.length) return;
       const s = d.series, ix = compact(s.ts, 200), p = a => ix.map(i => a[i]), t = p(s.ts);
       const draw = (id, series, opts) => { const el = $("#" + id); if (el) chart(el, { t, series, height: 180, ...opts }); };
@@ -1351,7 +1365,8 @@ function buildNav(cur) {
 }
 let timer = 0, page = null, last = null, busy = false, lastSig = "";
 // زر الشريط «تحرير الالتزام» (قرار المالك 20/11/2026 بعد قياس deep): يفتح خطة الالتزام في صفحة الذاكرة بدل تنظيف لا يخفضه.
-// الانتقال يصفّر التمرير في route ثم يرسم الصفحة لاحقًا، فالكشف يتم بعد أول رسم فيه اللوحة (show أو route من الذاكرة المؤقتة)
+// الانتقال يصفّر التمرير في route ثم يرسم الصفحة لاحقًا، فالكشف يتم بعد أول رسم فيه اللوحة (show أو route من الذاكرة المؤقتة).
+// مراجعة 07/12: الطلب لا يعيش بعد أول محاولة تحميل للصفحة (نجحت أو فشلت أو لم تتغيّر البيانات)، وإلا قفزت الصفحة لاحقًا عند تحديث دوري
 let wantPlan = false;
 function revealPlan() {
   const el = $("#commitPlan"); if (!el) return false;
@@ -1359,7 +1374,7 @@ function revealPlan() {
   const h = el.querySelector("h2"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
   return true;
 }
-$("#boost").onclick = () => { wantPlan = true; if (curKey === "mem") revealPlan(); else location.hash = "#/mem"; };
+$("#boost").onclick = () => { if (curKey === "mem") { if (!revealPlan()) toast("تعذّر تجميع خطة الالتزام الآن", true); } else { wantPlan = true; location.hash = "#/mem"; } };
 // خريطة الالتزام: لمن يذهب الالتزام (حسب المشروع)، وما الحجز الخامل، وكم يلزم للهدف، وحاويات Docker وطلباتها
 const mbq = mb => mb >= 1024 ? Q(mb / 1024, "GB", 1) : Q(mb, "MB");   // رقم ووحدة في عزل اتجاه واحد
 const mbt = mb => { const [v, u] = mbUnit(mb); return `${v} ${u}`; };   // نص خام داخل bdi
@@ -1437,14 +1452,14 @@ async function show(first = false) {
     const sig = JSON.stringify(data);
     CACHE[key] = { data, sig };
     setLive(true); $("#liveTxt").textContent = "مباشر · " + new Date().toLocaleTimeString("en-GB");
-    if (!first && sig === lastSig) return;          // nothing changed: touch nothing
+    if (!first && sig === lastSig) { if (key === "mem") wantPlan = false; return; }          // nothing changed: touch nothing
     lastSig = sig; last = data;
     const y = scrollY, fk = focusKey(main);
     paint(main, pg.render(data)); pg.after?.(data); refocus(main, fk);
     scrollTo(0, y);   // ومع show(true) بعد فعلٍ أيضًا؛ الانتقال بين الصفحات صفّر التمرير قبلها في route
-    if (wantPlan && key === "mem") revealPlan();
+    if (wantPlan && key === "mem") { revealPlan(); wantPlan = false; }
   } catch (e) { if (my === seq && e.name !== "AbortError") { console.error("render/load failed:", e && e.stack || e); setLive(false); $("#liveTxt").textContent = "تعذّر التحديث"; if (first && !CACHE[key]) $("#main").innerHTML = `<div class="banner" role="alert">تعذّر الاتصال بالخادم. تأكد من تشغيل المرصد ثم أعد المحاولة.</div>`; } }
-  finally { if (my === seq) inflight = false; }
+  finally { if (my === seq) { inflight = false; if (key === "mem") wantPlan = false; } }
 }
 // warm the heavy pages once the first one is on screen so opening them later is instant
 async function prefetch() {

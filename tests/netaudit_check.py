@@ -70,6 +70,26 @@ class Dns(unittest.TestCase):
         self.assertFalse(na.better({"cold": 190, "fail": 0}, {"cold": 200}))   # 10 ms فقط
         self.assertFalse(na.better({"cold": 160, "fail": 0}, {"cold": 180}))   # 20 ms لكن 11% فقط
 
+    def test_no_pick_without_measuring_current(self):
+        """مراجعة 07/12: لا توصية بلا قياس الخادم الحالي؛ وحالي قيس ففشل كله يُتفوّق عليه."""
+        self.assertFalse(na.better({"cold": 10, "fail": 0}, None))
+        self.assertTrue(na.better({"cold": 10, "fail": 0}, {"cold": None, "fail": 9}))
+        self.assertIsNone(na.bench([], fake_dns({"1.1.1.1": (3, 20), "9.9.9.9": (13, 90), "8.8.8.8": (30, 170)}))[1])
+
+    def test_total_deadline_stops_and_marks_partial(self):
+        calls = {"n": 0}
+        def slow(server, name, timeout=2.0):
+            calls["n"] += 1
+            return {"192.168.100.1": 150}.get(server, 80) if name.startswith("mw") else 2
+        import time as _t
+        rows, pick = na.bench(["192.168.100.1"], slow, deadline=_t.monotonic() - 1)
+        self.assertEqual(calls["n"], 0)
+        self.assertIsNone(pick)
+        self.assertTrue(all(r["partial"] for r in rows))
+        notes = na.judge({}, rows, pick, False)
+        self.assertTrue(any("المهلة الكلية" in t for _, t in notes))
+        self.assertFalse(any("لا تغيّره" in t for _, t in notes))
+
     def test_current_list_dedup(self):
         rows, _ = na.bench(["1.1.1.1"], fake_dns({"1.1.1.1": (1, 20), "9.9.9.9": (1, 20), "8.8.8.8": (1, 20)}))
         self.assertEqual([r["ip"] for r in rows], ["1.1.1.1", "9.9.9.9", "8.8.8.8"])

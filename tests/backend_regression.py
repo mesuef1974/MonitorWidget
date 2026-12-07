@@ -970,6 +970,29 @@ class AppearanceLongPoll(unittest.TestCase):
         self.assertEqual(got, a)
         self.assertAlmostEqual(sum(slept), self.rr.APPEARANCE_WAIT_S, delta=self.rr.APPEARANCE_STEP_S)
 
+    def test_waiters_are_capped_and_slot_released(self):
+        # مراجعة 07/12 الصف 29: فوق السقف ردّ فوري بلا انتظار، والمقعد يُحرَّر ولو رمى الانتظار استثناءً
+        a = {"revision": 5, "mode": "dark", "palette": "teal"}
+        key = {"key": self.rr.appearance_key(a)}
+        held = [self.rr._APPEARANCE_SLOTS.acquire(blocking=False) for _ in range(self.rr.APPEARANCE_MAX_WAITERS)]
+        try:
+            self.assertTrue(all(held))
+            self.assertEqual(self._run([a], key), (a, []))
+        finally:
+            for _ in held:
+                self.rr._APPEARANCE_SLOTS.release()
+
+        def boom(s):
+            raise RuntimeError("synthetic")
+        with patch.object(self.rs, "APPEARANCE", types.SimpleNamespace(get=lambda: a)):
+            with self.assertRaises(RuntimeError):
+                self.rr._appearance(key, now=lambda: 0.0, sleep=boom)
+        free = [self.rr._APPEARANCE_SLOTS.acquire(blocking=False) for _ in range(self.rr.APPEARANCE_MAX_WAITERS)]
+        for ok in free:
+            if ok:
+                self.rr._APPEARANCE_SLOTS.release()
+        self.assertTrue(all(free))
+
     def test_key_format_matches_widget(self):
         self.assertEqual(self.rr.appearance_key({"revision": 4, "mode": "dark", "palette": "rose", "recoveryRequired": True}), "4|dark|rose|1")
         src = (ROOT / "widget.ps1").read_text(encoding="utf-8-sig")

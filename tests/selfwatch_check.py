@@ -33,7 +33,7 @@ class Collectors(unittest.TestCase):
         self.assertEqual(self.job(next_run=NOW - 800)["level"], "warn")
         r = self.job(next_run=NOW - 9000)
         self.assertEqual(r["level"], "bad")
-        self.assertIn("ساعة", r["why"])
+        self.assertIn("ساعتين", r["why"])   # 9000 ث: ساعتان بعد «عن موعده» (مراجعة 07/12 البند 25)
 
     def test_long_overdue_is_not_hidden(self):
         # مراجعة 07/12 البند 8: جامع متأخر يومًا والوكيل حيّ لم يُسجَّل؛ يبقى ظاهرًا (الصفوف المُزالة يحذفها boot_cleanup)
@@ -152,6 +152,52 @@ class LiveRoles(unittest.TestCase):
             finally:
                 subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True, check=False, creationflags=0x08000000)
                 p.wait(5)
+
+
+class Wording(unittest.TestCase):
+    """مراجعة 07/12 البند 25: مطابقة العدد للمعدود في _dur."""
+    def test_dur_agreement(self):
+        cases = {30: "دقيقة", 60: "دقيقة", 120: "دقيقتين", 180: "3 دقائق", 600: "10 دقائق", 660: "11 دقيقة",
+                 3600: "ساعة", 7200: "ساعتين", 3 * 3600: "3 ساعات", 11 * 3600: "11 ساعة", 47 * 3600: "47 ساعة",
+                 2 * 86400: "يومين", 5 * 86400: "5 أيام", 11 * 86400: "11 يومًا", 100 * 86400: "100 يوم", 103 * 86400: "103 أيام"}
+        for s, want in cases.items():
+            self.assertEqual(sw._dur(s), want, s)
+
+
+class TaskFail(unittest.TestCase):
+    """مراجعة 07/12 البند 25: فشل تلاه نجاح للمهمة نفسها لا يُعرض؛ وفشل مهمة أخرى قائم لا يخفيه."""
+    def setUp(self):
+        import contextlib
+        import sqlite3
+        import types
+        self.c = sqlite3.connect(":memory:")
+        self.c.execute("CREATE TABLE events(id INTEGER PRIMARY KEY, ts INTEGER, source TEXT, severity TEXT, title TEXT, detail TEXT)")
+        fake = types.SimpleNamespace(ro=contextlib.contextmanager(lambda: (yield self.c)))
+        self.old = sys.modules.get("db")
+        sys.modules["db"] = fake
+
+    def tearDown(self):
+        if self.old is not None:
+            sys.modules["db"] = self.old
+        else:
+            sys.modules.pop("db", None)
+
+    def ev(self, ago, sev, title):
+        self.c.execute("INSERT INTO events(ts,source,severity,title) VALUES(?, 'task', ?, ?)", (NOW - ago, sev, title))
+
+    def test_failure_then_success_is_ok(self):
+        self.ev(5000, "bad", "مهمة: النسخ")
+        self.ev(1000, "ok", "مهمة: النسخ")
+        self.assertEqual(sw._last_task_fail(NOW)["level"], "ok")
+
+    def test_older_unresolved_failure_still_shows(self):
+        self.ev(9000, "bad", "مهمة: التنظيف")
+        self.ev(5000, "bad", "مهمة: النسخ")
+        self.ev(1000, "ok", "مهمة: النسخ")
+        r = sw._last_task_fail(NOW)
+        self.assertEqual(r["level"], "warn")
+        self.assertIn("التنظيف", r["text"])
+        self.assertIn("ساعتين", r["text"])
 
 
 class Contract(unittest.TestCase):

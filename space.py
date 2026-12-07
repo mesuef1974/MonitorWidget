@@ -2,7 +2,7 @@
 """Disk-space explainer: periodic folder sizes, growth deltas, free-space drops, SAFE cleanup.
 Safety: cleanup is whitelisted to three disposable caches only (never projects, never user documents),
 always previewable (dry run), and deletes only files not modified for 3+ days or known cache folders."""
-import collections, ctypes, json, os, re, shutil, subprocess, threading, time
+import collections, ctypes, json, logging, os, re, shutil, subprocess, threading, time
 import errlog
 from ctypes import wintypes
 
@@ -417,10 +417,15 @@ def _alloc(path, logical):
     return (hi.value << 32) | lo
 
 
+# مراجعة 07/12 البند 30: ERROR_CANT_ACCESS_FILE على ملفات C:\Windows\ServiceProfiles متوقّع (ليست PermissionError) وكان يُسجَّل
+# تحذيرًا مئات المرات في كل مسح؛ يُعدّ ويُسجَّل سطرًا واحدًا بمستوى debug لكل مجلد مقيس.
+_CANT_ACCESS = (1920,)
+
+
 def _size(path, deadline, dedupe=False, fast=False):
     """Space actually allocated on disk: sparse/compressed files by allocation, cloud placeholders as 0,
     and (dedupe=True) hard-linked files counted once. Returns (bytes, files)."""
-    tot = n = 0
+    tot = n = denied = 0
     seen = set()
     if os.path.isfile(path):
         try:
@@ -454,12 +459,20 @@ def _size(path, deadline, dedupe=False, fast=False):
                                     continue
                                 seen.add(key)
                         tot += st.st_size if fast else _alloc(e.path, st.st_size)
-                    except OSError:
-                        errlog.swallowed()
+                    except OSError as ex:
+                        if getattr(ex, "winerror", None) in _CANT_ACCESS:
+                            denied += 1
+                        else:
+                            errlog.swallowed()
         except PermissionError:
             pass  # protected system folders: skipped silently, not logged on every scan
-        except OSError:
-            errlog.swallowed()
+        except OSError as ex:
+            if getattr(ex, "winerror", None) in _CANT_ACCESS:
+                denied += 1
+            else:
+                errlog.swallowed()
+    if denied:
+        logging.getLogger("monitor").debug("_size %s: %d entries the system refuses to open (WinError 1920), skipped", path, denied)
     return tot, n
 
 

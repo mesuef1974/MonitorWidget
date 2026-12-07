@@ -31,7 +31,7 @@ QUERIES = (
     ("System", ("Display",), (4101,)),
     ("Application", ("Application Error", "Application Hang"), (1000, 1002)),
 )
-META = "rel_scan"          # meta row: {"ts": last scan, "failed": [...], "liveFrom": oldest ts the live log still covered}
+META = "rel_scan"          # meta row: {"ts": last scan, "failed": [...], "liveFrom": oldest ts the live log still covered, "qts": {query: its last good scan}}
 
 _lock = threading.Lock()
 _cache = {"data": None, "at": 0.0}
@@ -132,13 +132,19 @@ def scan(db, run=None):
     run = run or _run
     now = int(time.time())
     prev = db.get_json(META) or {}
-    window = _window(prev.get("ts"), now)
+    # مراجعة 07/12 البند 30: لكل استعلام ختم آخر قراءة ناجحة له (qts). كان الفشل الجزئي يقدّم الختم الواحد فيقرأ الفحص
+    # التالي يومًا واحدًا (OVERLAP) للاستعلام الذي فشل، فلا تُقرأ فجوته أبدًا.
+    qts = dict(prev.get("qts") or {})
     failed, live_from, rows = [], _log_start(run), []
     for log, providers, ids in QUERIES:
-        text = run(_q(log, providers, ids, window), 60)
+        key = "%s:%s" % (log, providers[0])
+        last = qts[key] if key in qts else prev.get("ts")
+        text = run(_q(log, providers, ids, _window(last, now)), 60)
         if text is None:
-            failed.append("%s:%s" % (log, providers[0]))
+            failed.append(key)
+            qts[key] = last                        # يبقى ختمه الناجح الأخير فيقرأ الفحص التالي فجوته من جديد
             continue
+        qts[key] = now
         got = parse(text)
         if len(got) >= CAP:                        # newest first: this query really starts at its oldest row
             oldest = min(r[0] for r in got)
@@ -161,7 +167,7 @@ def scan(db, run=None):
     if failed and len(failed) == len(QUERIES):
         db.set_json(META, dict(prev, failed=failed, failedAt=now))    # keep the last good scan time: the next one reads the gap again
     else:
-        db.set_json(META, {"ts": now, "failed": failed, "liveFrom": live_from})
+        db.set_json(META, {"ts": now, "failed": failed, "liveFrom": live_from, "qts": qts})
     with _lock:
         _cache["at"] = 0.0                         # the panel shows the new rows on its next request
     return n
@@ -332,6 +338,19 @@ if __name__ == "__main__":
         _cache["at"] = 0.0
         r = snapshot(db)
         assert r["ok"] and r["partial"] and r["failed"] == ["System:Display"], r
+        # مراجعة 07/12 البند 30: الاستعلام الذي فشل يحتفظ بختمه الناجح الأخير، والناجحة تتقدّم
+        st0 = dict(db.get_json(META), ts=now - 10 * 86400, qts={})
+        db.set_json(META, st0)
+        scan(db, run=lambda cmd, t: None if "Display" in " ".join(cmd) else fake(cmd, t))
+        st = db.get_json(META)
+        assert st["qts"]["System:Display"] == now - 10 * 86400 and st["qts"]["System:EventLog"] >= now, st["qts"]
+        seen.clear()
+        scan(db, run=fake)
+        disp = next(s for s in seen if "Display" in s)
+        other = next(s for s in seen if "EventLog'" in s)
+        assert "<= %d]" % ((10 * 86400 + OVERLAP) * 1000) in disp or "<= %d]" % ((10 * 86400 + OVERLAP + 1) * 1000) in disp, disp
+        assert "<= %d]" % (10 * 86400 * 1000) not in other and int(other.split("<= ")[1].split("]")[0]) <= (OVERLAP + 5) * 1000, other
+        assert db.get_json(META)["qts"]["System:Display"] >= now, "read again: its stamp advances"
         print("selftest ok")
     elif "--scan" in sys.argv:
         import os

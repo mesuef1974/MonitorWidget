@@ -161,6 +161,14 @@ class StallCauses(unittest.TestCase):
         self.assertEqual([x["kind"] for x in got], ["job", "disk", "cpu", "memory"])
         self.assertIn("scan_big", got[0]["text"]); self.assertIn("pytest.exe", got[2]["text"])
 
+    def test_short_failed_job_is_not_a_cause(self):
+        # مراجعة 07/12 البند 26: job_runs يحفظ الفشل ولو في 0 ث؛ ما دون HEAVY_MS لا يجمّد الواجهة
+        self.c.execute("INSERT INTO job_runs(ts,name,ok,ms) VALUES(?, 'flaky', 0, 0)", (self.end - 3,))
+        self.c.execute("INSERT INTO job_runs(ts,name,ok,ms) VALUES(?, 'quick', 0, ?)", (self.end - 2, ww.mwsched.HEAVY_MS - 1))
+        self.assertEqual(self.kinds(), ["internal"])
+        self.c.execute("INSERT INTO job_runs(ts,name,ok,ms) VALUES(?, 'heavy', 0, ?)", (self.end, ww.mwsched.HEAVY_MS))
+        self.assertEqual(self.kinds(), ["job"])
+
     def test_disk_stall_record_counts_when_minutes_look_quiet(self):
         self.c.execute("INSERT INTO io_stalls(ts_start, ts_end) VALUES(?, ?)", (self.end - 8, self.end - 2))
         self.assertEqual(self.kinds(), ["disk"])

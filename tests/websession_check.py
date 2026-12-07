@@ -35,6 +35,26 @@ class Token(unittest.TestCase):
         os.remove(websession.TOKEN_FILE)
         self.assertEqual(websession.token(), first)   # مخزَّن في الذاكرة بعد أول قراءة
 
+    @unittest.skipUnless(os.name == "nt", "Windows ACL")
+    def test_created_with_private_acl(self):
+        # مراجعة 07/12 الصف 29: الواصف مضبوط لحظة الإنشاء، محميّ من الوراثة، ولا قيد لـ Users أو Everyone أو Authenticated Users
+        import ctypes
+        websession.token()
+        adv = ctypes.WinDLL("advapi32", use_last_error=True)
+        sd, buf, n = ctypes.c_void_p(), ctypes.c_wchar_p(), ctypes.c_ulong()
+        adv.GetNamedSecurityInfoW.argtypes = [ctypes.c_wchar_p, ctypes.c_int, ctypes.c_ulong] + [ctypes.c_void_p] * 4 + [ctypes.POINTER(ctypes.c_void_p)]
+        rc = adv.GetNamedSecurityInfoW(websession.TOKEN_FILE, 1, 0x4 | 0x1, None, None, None, None, ctypes.byref(sd))
+        self.assertEqual(rc, 0)
+        adv.ConvertSecurityDescriptorToStringSecurityDescriptorW.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.POINTER(ctypes.c_wchar_p), ctypes.POINTER(ctypes.c_ulong)]
+        self.assertTrue(adv.ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, 1, 0x4 | 0x1, ctypes.byref(buf), ctypes.byref(n)))
+        sddl = buf.value
+        ctypes.windll.kernel32.LocalFree(sd)
+        self.assertIn("D:P", sddl)
+        for broad in (";;;BU)", ";;;WD)", ";;;AU)", ";;;S-1-5-32-545)", ";;;S-1-1-0)", ";;;S-1-5-11)"):
+            self.assertNotIn(broad, sddl)
+        self.assertEqual(websession._private_sddl().startswith("O:BA"), bool(ctypes.windll.shell32.IsUserAnAdmin()))
+        self.assertEqual([p for p in os.listdir(websession.ROOT) if p.endswith(".new")], [])   # لا ملف مؤقت باقٍ
+
     def test_existing_file_is_read_and_stripped(self):
         with open(websession.TOKEN_FILE, "w", encoding="utf-8") as f:
             f.write("  synthetic-token \n")

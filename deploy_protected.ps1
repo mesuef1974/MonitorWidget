@@ -287,8 +287,10 @@ function Install-Code([string]$Commit) {
     $files = @(Invoke-MirrorGit @('ls-tree', '-r', '--name-only', $Commit) | Where-Object { $_ -notmatch $notShipped })
     New-Item -ItemType Directory -Force -Path $app | Out-Null
     $manifestPath = Join-Path $app '.deployment\manifest.json'
+    $rolledBack = Join-Path $app '.deployment\manifest.rolledback.json'   # بيان نُحّي بالتراجع: قائمة الحذف وحدها
     $old = @()
     if (Test-Path -LiteralPath $manifestPath) { $old = @((Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json).files) }
+    elseif (Test-Path -LiteralPath $rolledBack) { $old = @((Get-Content -LiteralPath $rolledBack -Raw | ConvertFrom-Json).files) }
     foreach ($rel in $files) {
         $from = Join-Path $stage ($rel -replace '/', '\')
         $to = Join-Path $app ($rel -replace '/', '\')
@@ -302,6 +304,7 @@ function Install-Code([string]$Commit) {
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $manifestPath) | Out-Null
     [ordered]@{ destination = $app; commit = $Commit; deployedAt = (Get-Date).ToString('o'); files = $files } |
         ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+    Remove-Item -LiteralPath $rolledBack -Force -ErrorAction SilentlyContinue
     foreach ($rel in $files) { Invoke-Icacls @((Join-Path $app ($rel -replace '/', '\')), '/setowner', '*S-1-5-32-544', '/C', '/Q') }
     Say ('نُشر الالتزام ' + $Commit.Substring(0, 7) + ' إلى app: ' + $files.Count + ' ملفًا، وحُذف ' + $gone.Count + '.')
 }
@@ -494,10 +497,15 @@ function Invoke-Rollback {
     }
     $marker = Join-Path $state 'migrated.json'
     if (Test-Path -LiteralPath $marker) {
+        $left = New-Object System.Collections.Generic.List[string]
         foreach ($n in @((Get-Content -LiteralPath $marker -Raw | ConvertFrom-Json).items)) {
             $from = Join-Path $app $n
-            if ((Test-Path -LiteralPath $from) -and -not (Test-Path -LiteralPath (Join-Path $src $n))) { Move-Item -LiteralPath $from -Destination (Join-Path $src $n) }
+            if (-not (Test-Path -LiteralPath $from)) { continue }
+            if (Test-Path -LiteralPath (Join-Path $src $n)) { $left.Add($n); continue }   # لا يُطغى على نسخة المستودع
+            Move-Item -LiteralPath $from -Destination (Join-Path $src $n)
         }
+        # مراجعة 07/12 الصف 29: كان التخطي صامتًا؛ ما بقي في app لأن له نظيرًا في المستودع يُعلن ليُدمج يدويًا
+        if ($left.Count) { Say ('تنبيه: بقي في app لأن له نظيرًا في مجلد المستودع (ادمجه يدويًا): ' + ($left -join '، ')) }
         Update-QuarantinePaths (Join-Path $src 'monitor.db') (Join-Path $app 'quarantine') (Join-Path $src 'quarantine')
         if (Test-Path -LiteralPath (Join-Path $app '.token')) {   # نقل لم يكتمل قد يسبق إنشاء الرمز المحمي
             Copy-Item -LiteralPath (Join-Path $app '.token') -Destination (Join-Path $src '.token') -Force
@@ -505,12 +513,55 @@ function Invoke-Rollback {
         }
         Remove-Item -LiteralPath $marker -Force
     }
+    else { Say 'لا علامة نقل بيانات (migrated.json)؛ لم يُنقل شيء إلى المستودع.' }
+    # مراجعة 07/12 الصف 29: وجود manifest.json علامة «app هو الحي» عند restart_* وshow_widget وset_backend_privilege وsecure.py،
+    # فبقاؤه بعد التراجع يعيد تشغيل الويدجت والوكيل من app. يُنحّى باسم آخر لا يُحذف: النشر التالي يحذف به ما حُذف من المستودع.
+    $manifestPath = Join-Path $app '.deployment\manifest.json'
+    if (Test-Path -LiteralPath $manifestPath) {
+        Move-Item -LiteralPath $manifestPath -Destination (Join-Path $app '.deployment\manifest.rolledback.json') -Force
+        Say 'نُحّي بيان النشر (manifest.rolledback.json): app لم يعد الشجرة الحية.'
+    }
     # المجس يشغّل الكود المحمي؛ بعد التراجع يجمع الخادم غير المرتفع بنفسه (commitmap.collect_docker)
     if (Get-ScheduledTask -TaskName $probeTask -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $probeTask -Confirm:$false }
     Remove-Item -LiteralPath (Join-Path $src '.protected-launch') -Force -ErrorAction SilentlyContinue
     Start-ScheduledTask -TaskName 'MonitorWidget-Agent'
     Start-ScheduledTask -TaskName 'MonitorWidget-Launch'
     Say 'تراجع: المهام بتعريفاتها الأصلية والبيانات في مجلد المستودع.'
+}
+
+function Test-SecureRootAcl {
+    # الجذر كما يضبطه install_secure: محميّ من الوراثة، مالكه المسؤولون أو النظام، وقيوده الصريحة أربعة فقط تورَّث للأبناء
+    # (النظام والمسؤولون: كامل؛ المستخدمون وOWNER RIGHTS: قراءة وتنفيذ). OWNER RIGHTS اختياري هنا: الجذر الحي بدونه ومالكه
+    # المسؤولون، وProtect-SecureTree يمنحه بعد قليل؛ فلا يُعاد حساب صلاحيات الشجرة كلها في كل نشر لأجله.
+    $want = @{ 'S-1-5-18' = 0x1F01FF; 'S-1-5-32-544' = 0x1F01FF; 'S-1-5-32-545' = 0x1200A9; 'S-1-3-4' = 0x1200A9 }
+    $acl = Get-Acl -LiteralPath $secure
+    if (-not $acl.AreAccessRulesProtected) { return $false }
+    if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin @('S-1-5-32-544', 'S-1-5-18')) { return $false }
+    $have = @{}
+    foreach ($r in @($acl.GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier]))) {
+        $s = $r.IdentityReference.Value
+        if ($r.AccessControlType -ne 'Allow' -or -not $want.ContainsKey($s) -or [int]$r.InheritanceFlags -ne 3 -or [int]$r.PropagationFlags -ne 0) { return $false }
+        $have[$s] = [int]$have[$s] -bor [int]$r.FileSystemRights
+    }
+    foreach ($s in $want.Keys) { if ($have[$s] -ne $want[$s] -and -not ($s -eq 'S-1-3-4' -and $null -eq $have[$s])) { return $false } }
+    return $true
+}
+
+function Protect-SecureRoot {
+    # مراجعة 07/12 الصف 29: كان ACL الجذر يأتي من install_secure وحده؛ إن لم يسبق النشرَ ورث الجذر صلاحيات ProgramData (يُنشئ
+    # فيها المستخدمون ويصيرون «منشئ المالك»)، وقد يكون المستخدم أنشأه قبلنا بقيود صريحة. يُفرض هنا قبل أن يُكتب فيه شيء.
+    # الجذر وحده بلا /T: الأبناء يرثون، و‎.token‎ وshell بصلاحيات محمية لا تمسّها الوراثة.
+    if (-not (Test-Path -LiteralPath $secure)) { New-Item -ItemType Directory -Force -Path $secure | Out-Null }
+    if ((Get-Item -LiteralPath $secure -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "$secure وصلة لا مجلد؛ أزلها يدويًا ثم أعد النشر." }
+    if (Test-SecureRootAcl) { return }
+    Invoke-Icacls @($secure, '/setowner', '*S-1-5-32-544', '/C', '/Q')
+    Invoke-Icacls @($secure, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-32-545:(OI)(CI)RX', '*S-1-3-4:(OI)(CI)RX', '/C', '/Q')
+    # /grant:r يستبدل قيود هذه الأربعة وحدها: أي قيد صريح لغيرها (زرعه من أنشأ المجلد قبلنا) يُزال
+    $keep = @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-32-545', 'S-1-3-4')
+    $extra = @((Get-Acl -LiteralPath $secure).GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value } | Where-Object { $_ -notin $keep } | Sort-Object -Unique)
+    foreach ($s in $extra) { Invoke-Icacls @($secure, '/remove', ('*' + $s), '/C', '/Q') }
+    if (-not (Test-SecureRootAcl)) { throw "تعذّر فرض صلاحيات الجذر المحمي $secure." }
+    Say ('فُرضت صلاحيات الجذر المحمي (المسؤولون والنظام: كامل؛ المستخدمون: قراءة وتنفيذ)' + $(if ($extra.Count) { '، وأُزيلت قيود غريبة: ' + ($extra -join '، ') } else { '' }) + '.')
 }
 
 function Protect-SecureTree {
@@ -635,6 +686,7 @@ $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
 $runBackup = Join-Path $state ('tasks-' + $stamp)
 $stopped = $false; $migrated = $false; $registered = $false
 try {
+    if (-not $Rollback) { Protect-SecureRoot }   # قبل أي كتابة في المجلد المحمي (deploy والمرآة والمفسّر)
     New-Item -ItemType Directory -Force -Path $state | Out-Null
     if ($Rollback) { Invoke-Rollback; $code = 0 }
     else {

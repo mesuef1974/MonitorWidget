@@ -36,18 +36,90 @@ READ_TOKEN_FILE = os.path.join(ROOT, ".token.read")
 _SESSIONS, _SLOCK = {}, threading.Lock()
 _TICKETS, _TLOCK = {}, threading.Lock()
 _TOKEN = None
+_KLOCK = threading.Lock()
 _READ_TOKEN = None
 
 
+def _private_sddl():
+    """واصف أمان الرمز عند إنشائه. مرتفعًا (النشر المحمي): المسؤولون والنظام وحدهم ومالكه المسؤولون، كما يكتبه
+    deploy_protected.ps1 (Write-Secret -AdminOnly)؛ ولا يُمنح المالك بقيد OWNER RIGHTS لأن ما ينشئه المسؤول قد يملكه حساب
+    المستخدم نفسه. غير مرتفع (مجلد المستودع بعد التراجع): المستخدم المالك يقرؤه (الويدجت) مع المسؤولين والنظام، لا غيرهم."""
+    import ctypes
+    try:
+        elevated = bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except (AttributeError, OSError):
+        elevated = False
+    return "O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)" if elevated else "D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;OW)"
+
+
+def _create_private(path, data):
+    """ينشئ path جديدًا (CREATE_NEW) وواصف أمانه مضبوط لحظة الإنشاء، فلا تمرّ لحظة يكون فيها مقروءًا بصلاحيات موروثة
+    (مراجعة 07/12 الصف 29: كان الملف يُنشأ بصلاحيات المجلد، وفي app المحمي يقرؤه المستخدمون). FileExistsError إن وُجد."""
+    if os.name != "nt":
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        return
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    class _SA(ctypes.Structure):
+        _fields_ = [("nLength", wintypes.DWORD), ("lpSecurityDescriptor", ctypes.c_void_p), ("bInheritHandle", wintypes.BOOL)]
+
+    adv = ctypes.WinDLL("advapi32", use_last_error=True)
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    adv.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
+    adv.ConvertStringSecurityDescriptorToSecurityDescriptorW.restype = wintypes.BOOL
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.LocalFree.argtypes = [ctypes.c_void_p]
+    k32.LocalFree.restype = ctypes.c_void_p
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    psd = ctypes.c_void_p()
+    if not adv.ConvertStringSecurityDescriptorToSecurityDescriptorW(_private_sddl(), 1, ctypes.byref(psd), None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        sa = _SA(ctypes.sizeof(_SA), psd, False)
+        h = k32.CreateFileW(path, 0x40000000, 0, ctypes.byref(sa), 1, 0x80, None)   # GENERIC_WRITE، بلا مشاركة، CREATE_NEW
+        err = ctypes.get_last_error()
+    finally:
+        k32.LocalFree(psd)
+    if h is None or h == wintypes.HANDLE(-1).value:
+        if err in (80, 183):   # ERROR_FILE_EXISTS / ERROR_ALREADY_EXISTS
+            raise FileExistsError(path)
+        raise ctypes.WinError(err)
+    try:
+        fd = msvcrt.open_osfhandle(h, os.O_WRONLY)
+    except OSError:
+        k32.CloseHandle(h)
+        raise
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+
+
 def token():
-    """الرمز المحلي من ‎.token‎؛ يُنشأ بـ 24 بايتًا عشوائيًا عند أول استدعاء إن لم يوجد، ويُخزَّن في الذاكرة بعدها."""
+    """الرمز المحلي من ‎.token‎؛ يُنشأ بـ 24 بايتًا عشوائيًا عند أول استدعاء إن لم يوجد، ويُخزَّن في الذاكرة بعدها.
+
+    يُكتب في ملف مؤقت بجواره مقفل منذ إنشائه ثم يُنقل باسم ‎.token‎ نقلًا لا يطغى، فلا يرى قارئٌ ملفًا فارغًا ولا يطغى
+    طلبان أوّلان متزامنان أحدهما على الآخر (القفل داخل العملية، والنقل يُتخطّى إن سبقنا غيرنا)."""
     global _TOKEN
     if _TOKEN is None:
-        if not os.path.exists(TOKEN_FILE):
-            with open(TOKEN_FILE, "w", encoding="utf-8") as f:
-                f.write(secrets.token_urlsafe(24))
-        with open(TOKEN_FILE, encoding="utf-8") as f:
-            _TOKEN = f.read().strip()
+        with _KLOCK:
+            if _TOKEN is None:
+                if not os.path.exists(TOKEN_FILE):
+                    tmp = f"{TOKEN_FILE}.{os.getpid()}.{secrets.token_hex(4)}.new"
+                    _create_private(tmp, secrets.token_urlsafe(24).encode("ascii"))
+                    try:
+                        # نقل لا يطغى: rename في Windows وlink في غيره يفشلان إن سبقنا منشئٌ آخر، فنقرأ رمزه هو
+                        (os.rename if os.name == "nt" else os.link)(tmp, TOKEN_FILE)
+                    except FileExistsError:
+                        pass
+                    finally:
+                        if os.path.exists(tmp):
+                            os.remove(tmp)
+                with open(TOKEN_FILE, encoding="utf-8") as f:
+                    _TOKEN = f.read().strip()
     return _TOKEN
 
 

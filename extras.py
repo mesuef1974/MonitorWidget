@@ -39,14 +39,15 @@ def _g(pattern):
 
 # key -> spec. roots(): folders whose FILES may be removed; days: only files not modified for that long (0 = all, in-use files skipped);
 # guard: processes that must be closed first; auto: may be switched to the hourly auto-clean; admin: system folder, deleted only by its fixed elevated task (space.elevated_clean).
-# keep: the newest N files of each root stay whatever their age (البند 14: آخر تفريغات الأعطال للتشخيص).
+# keep: the newest N reports of each root stay whatever their age (البند 14: آخر تفريغات الأعطال للتشخيص). التقرير مجلد الملف
+# تحت الجذر (تقرير WER بمرفقاته) أو الملف نفسه في الجذر مباشرة (تفريغة .dmp)؛ مراجعة 07/12 البند 30.
 LIGHT = {
     "pipcache": dict(label="ذاكرة pip", roots=lambda: [os.path.join(LA, "pip", "Cache")], days=0, guard=(), auto=True, admin=False,
                      note="حزم بايثون المنزّلة؛ تُعاد عند الحاجة."),
     "crashdumps": dict(label="تقارير الأعطال", roots=lambda: [os.path.join(LA, "CrashDumps"), os.path.join(PD, "Microsoft", "Windows", "WER", "ReportArchive"),
                                                                os.path.join(PD, "Microsoft", "Windows", "WER", "ReportQueue"), os.path.join(LA, "Microsoft", "Windows", "WER")],
                        days=7, keep=3, guard=(), auto=False, admin=False,
-                       note="ملفات تشخيص الأعطال الأقدم من 7 أيام، وتبقى أحدث 3 في كل مجلد. ينظّفها محرّك التنظيف يوميًّا؛ الزر للتنظيف الفوري."),
+                       note="ملفات تشخيص الأعطال الأقدم من 7 أيام، وتبقى أحدث 3 تقارير في كل مجلد. ينظّفها محرّك التنظيف يوميًّا؛ الزر للتنظيف الفوري."),
     "wintemp": dict(label="Windows\\Temp", roots=lambda: [r"C:\Windows\Temp"], days=3, guard=(), auto=False, admin=True,
                     note="مؤقتات النظام الأقدم من 3 أيام. ينظّفها محرّك التنظيف يوميًّا؛ الزر للتنظيف الفوري."),
     "pycharm": dict(label="ذاكرة PyCharm", roots=lambda: [p for sub in ("caches", "index", "log", "jcef_cache", "tmp") for p in _g(os.path.join(LA, "JetBrains", "PyCharm*", sub))],
@@ -160,19 +161,25 @@ def _light(kind, dry, src):
                 continue
         walk = list(space._walk(root))
         keep = set()
+        # مراجعة 07/12 البند 30: وحدة الإبقاء تقرير لا ملف. تقرير WER مجلد فيه Report.wer ومرفقاته، فعدّ الملفات كان يبقي
+        # ملفات متفرّقة من تقرير أو اثنين. الوحدة هي مجلد الملف إن كان تحت الجذر، والملف نفسه إن كان في الجذر مباشرة
+        # (تفريغات CrashDumps)؛ ختمها أحدث ملفاتها، ويبقى أحدث keep وحدات كاملة.
+        unit = lambda dp, p: p if os.path.normcase(dp) == os.path.normcase(root) else dp
         if s.get("keep"):
-            stamps = []
+            stamps = {}
             for dp, dn, links, fn in walk:
                 for f in fn:
                     try:
-                        stamps.append((os.lstat(os.path.join(dp, f)).st_mtime, os.path.join(dp, f)))
+                        mt = os.lstat(os.path.join(dp, f)).st_mtime
                     except OSError:
-                        pass
-            keep = {p for _, p in sorted(stamps, reverse=True)[:s["keep"]]}
+                        continue
+                    u = unit(dp, os.path.join(dp, f))
+                    stamps[u] = max(stamps.get(u, mt), mt)
+            keep = {u for u, _ in sorted(stamps.items(), key=lambda x: x[1], reverse=True)[:s["keep"]]}
         for dp, dn, links, fn in reversed(walk):
             for f in fn:
                 p = os.path.join(dp, f)
-                if p in keep:
+                if keep and unit(dp, p) in keep:
                     continue
                 try:
                     st = os.lstat(p)
