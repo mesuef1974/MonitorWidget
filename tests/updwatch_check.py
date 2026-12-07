@@ -99,6 +99,19 @@ class RunOnce(unittest.TestCase):
             uw.run_once()
         self.assertEqual(len(self.events), 2)     # عاد التعطيل بعد إصلاحه: تنبيه جديد
 
+    def test_locked_db_retries_next_cycle(self):
+        # مراجعة 07/12 البند 7: خطأ القاعدة لا يُسقط الخيط ولا يبتلع التنبيه
+        bad = [{"key": "edge", "label": "E", "level": "warn", "text": "t", "tasks": []}]
+
+        def locked(*a):
+            raise RuntimeError("database is locked")
+        sys.modules["db"] = types.SimpleNamespace(add_event=locked)
+        with patch.object(uw, "task_paths", return_value=[]), patch.object(uw, "evaluate", return_value=bad):
+            self.assertEqual(uw.run_once()["state"], "warn")
+            sys.modules["db"] = types.SimpleNamespace(add_event=lambda *a: self.events.append(a))
+            uw.run_once()
+        self.assertEqual(len(self.events), 1)
+
 
 class StartupGuard(unittest.TestCase):
     def test_disabling_update_task_is_refused_enabling_allowed(self):

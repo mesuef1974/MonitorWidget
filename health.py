@@ -472,10 +472,7 @@ def score(m, tasks):
     with db._lock:
         row = _c().execute("SELECT ts,temp FROM gpu ORDER BY ts DESC LIMIT 1").fetchone()
     import infra
-    try:
-        external = infra.external_backup_state()
-    except Exception as exc:          # القرص الخارجي مفصول أو القاعدة مشغولة: يُعرض سببه لا «حديثة»
-        external = {"error": str(exc)}
+    external = infra.external_backup_cached()   # مخزّنة 10 دقائق؛ الخطأ يعود {"error": ...} فيُعرض سببه لا «حديثة»
     return build_score(m, tasks, ts_probe, hw, updates_ts, updates,
                        dict(row) if row else None, time.time(), external)
 

@@ -55,6 +55,19 @@ class ClockGuard(unittest.TestCase):
         self.assertEqual(CON.execute("SELECT last_end FROM jobs WHERE name='quarantine_purge'").fetchone()[0], NOW - 60)   # الماضي لا يُمسّ
         self.assertEqual(len(WARN), 1)
 
+    def test_boot_cleanup_retired_and_interrupted(self):
+        # مراجعة 07/12 البند 8
+        job("trimwatch", 600, NOW - 28 * 86400)
+        job("scan_big", 86400, NOW + 3600, last_start=NOW - 100, last_end=NOW - 90000)   # قطعه توقف الوكيل
+        job("never", 60, NOW, last_start=NOW - 50)
+        job("cpu", 60, NOW + 30, last_start=NOW - 30, last_end=NOW - 29)
+        self.assertEqual(sched.boot_cleanup(NOW), (1, 2))
+        rows = {r["name"]: r for r in CON.execute("SELECT * FROM jobs")}
+        self.assertNotIn("trimwatch", rows)
+        self.assertEqual((rows["scan_big"]["last_end"], rows["scan_big"]["last_status"]), (NOW, "interrupted"))
+        self.assertEqual(rows["never"]["last_status"], "interrupted")
+        self.assertIsNone(rows["cpu"]["last_status"])
+
     def test_legitimate_schedules_are_left_alone(self):
         job("sample", 60, NOW + 60, last_start=NOW, last_end=NOW)
         job("scan_big", 86400, NOW + 86400)

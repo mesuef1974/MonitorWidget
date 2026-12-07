@@ -71,6 +71,9 @@ def main():
     prio = procprio.restore_normal(io=False)   # مهمة المجدول تولد «أقل من العادي» فتُجوَّع العيّنات تحت الحمل؛ القرص يبقى مهذّبًا للمسوح
     c = db.bootstrap()
     log.info("agent start pid=%d priority=%s", os.getpid(), prio)
+    gone, cut = sched.boot_cleanup()
+    if gone or cut:
+        log.info("boot cleanup: retired=%d interrupted=%d", gone, cut)
     s = sched.Scheduler()
     register_protected_collector(s)
     s.register("heartbeat", j_heartbeat, 15)

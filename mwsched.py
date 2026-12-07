@@ -67,6 +67,23 @@ def remaining_timeout(default=None):
 
 
 
+RETIRED = ("trim", "trimwatch")   # جوامع أُزيلت من الوكيل (PR 211)؛ كل جامع يُزال من agent.py يُضاف اسمه هنا
+
+
+def boot_cleanup(now=None):
+    """عند إقلاع الوكيل وقبل أي تشغيل (مراجعة 07/12 البند 8): تُحذف صفوف الجوامع المُزالة فلا تظهر في /api/jobs ولا في
+    صحة المرصد، وتُغلق علامات «يعمل» التي قطعها توقف الوكيل (last_start > last_end) بحالة interrupted بدل «عالق» حتى
+    تشغيلها التالي. يعيد (المحذوف، المُغلق)."""
+    now = int(now or time.time())
+    with db._lock:
+        c = db.conn()
+        gone = c.execute("DELETE FROM jobs WHERE name IN (%s)" % ",".join("?" * len(RETIRED)), RETIRED).rowcount
+        cut = c.execute("UPDATE jobs SET last_end=?, last_status='interrupted' WHERE last_start IS NOT NULL"
+                        " AND (last_end IS NULL OR last_end < last_start)", (now,)).rowcount
+        c.commit()
+    return gone, cut
+
+
 class Scheduler:
     def __init__(self):
         self.fns = {}

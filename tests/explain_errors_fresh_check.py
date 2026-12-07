@@ -56,6 +56,16 @@ class FreshErrors(unittest.TestCase):
         self.assertIn("OSError — 2 مرة", t)
         self.assertNotIn("أُخفي", t)
 
+    def test_server_log_read(self):
+        # مراجعة 07/12 البند 5: الخادم والوكيل يكتبان المبتلعة في logs/server.log بمستوى قبل الرسالة
+        os.makedirs(os.path.join(self.dir, "logs"))
+        with open(os.path.join(self.dir, "logs", "server.log"), "w", encoding="utf-8") as fh:
+            fh.write(_entry("2026-11-18 21:00", "ValueError: srv", "c").replace(":00,000 ", ":00,000 WARNING ", 1))
+        self._log(_entry("2026-11-18 20:30", "RuntimeError: new", "a"))
+        t = explain.errors(HIGH, self.dir, now=NOW)["text"]
+        self.assertIn("ValueError — 1 مرة", t)
+        self.assertIn("RuntimeError — 1 مرة", t)
+
     def test_boundary_72h(self):
         self._log(_entry("2026-11-15 23:00", "OSError: edge", "b"))
         self.assertIn("أُخفي 1 نوعًا", explain.errors(HIGH, self.dir, now=NOW)["text"])

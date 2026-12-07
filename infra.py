@@ -222,6 +222,33 @@ def external_backup_state():
     return {"dir": d, "copy": copy, "local": local}
 
 
+EXT_TTL = 600   # مجلد النسخ الخارجي قد يكون قرصًا نائمًا أو مشاركة مفصولة: يُفحص كل 10 دقائق لا مع كل طلب
+_ext_cache = {"t": None, "v": None}
+_ext_lock = threading.Lock()
+
+
+def external_backup_cached(ttl=EXT_TTL):
+    """external_backup_state مخزّنة بساعة رتيبة، مشتركة بين health.score (مسار /api/mini) وselfwatch (مراجعة 07/12 البند 6:
+    كان كل طلب mini يفحص القرص الخارجي). فاحص واحد في وقت واحد، ومن يأتي أثناء الفحص يأخذ القيمة السابقة إن وُجدت.
+    الخطأ يُخزَّن قيمةً ({"error": ...}) فلا يُعاد الفحص البطيء مع كل طلب."""
+    t = _ext_cache["t"]
+    if t is not None and time.monotonic() - t < ttl:
+        return _ext_cache["v"]
+    if not _ext_lock.acquire(blocking=t is None):
+        return _ext_cache["v"]
+    try:
+        if _ext_cache["t"] is not None and time.monotonic() - _ext_cache["t"] < ttl:
+            return _ext_cache["v"]
+        try:
+            v = external_backup_state()
+        except Exception as exc:
+            v = {"error": str(exc)[:200]}
+        _ext_cache.update(t=time.monotonic(), v=v)
+        return v
+    finally:
+        _ext_lock.release()
+
+
 def _extra_backup(src):
     """Copy the verified daily backup to an owner-chosen folder (setting backup.extra_dir, ideally another disk)."""
     import json, shutil

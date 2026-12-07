@@ -734,7 +734,7 @@ class LightTrimRemoved(unittest.TestCase):
                 pass
         from unittest.mock import MagicMock
         ns = {n: MagicMock() for n in names}
-        ns.update(os=os, single_instance=lambda: True, sched=types.SimpleNamespace(Scheduler=FakeScheduler))
+        ns.update(os=os, single_instance=lambda: True, sched=types.SimpleNamespace(Scheduler=FakeScheduler, boot_cleanup=lambda: (0, 0)))
         exec(compile(ast.Module(body=[main], type_ignores=[]), "extracted-agent", "exec"), ns)
         with patch.dict(sys.modules, {"diskio_collect": MagicMock(), "reliab": MagicMock()}):
             ns["main"]()

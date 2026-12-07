@@ -170,6 +170,41 @@ check("build_secure_install.py: OWNER RIGHTS and admin ownership", "S-1-3-4" in 
 ua = _text("uninstall_admin_backend.ps1")
 check("uninstall_admin_backend.ps1: reverts all backend tasks", "set_backend_privilege.ps1" in ua and "-Level Limited" in ua)
 
+# 10) ctypes.windll.<dll> مشترك بين كل الوحدات في العملية: من يضبط argtypes أخيرًا يكسر الآخرين (مراجعة 07/12 البند 1:
+# GetProcessTimes بتوقيعين أعطى 149 ArgumentError في insight). التوقيع على المكتبة المشتركة واحد في كل الوحدات، والمختلف بـ WinDLL خاص.
+_alias1 = re.compile(r"^\s*(\w+)\s*=\s*ctypes\.windll\.(\w+)\s*$")
+_aliasn = re.compile(r"^\s*([\w\s,]+?)\s*=\s*(ctypes\.windll\.\w+(?:\s*,\s*ctypes\.windll\.\w+)+)\s*$")
+_set = re.compile(r"^\s*([\w.]+)\.(\w+)\.(argtypes|restype)\s*=\s*(.+?)\s*(#.*)?$")
+
+
+def _norm_sig(s):
+    s = re.sub(r"\s+", "", s).replace("wintypes.HANDLE", "ctypes.c_void_p").replace("W.HANDLE", "ctypes.c_void_p")
+    if s.startswith("(") and s.endswith(")"):
+        s = "[" + s[1:-1].rstrip(",") + "]"
+    return s
+
+
+sigs = {}
+for f in sorted(glob.glob(os.path.join(ROOT, "*.py"))):
+    alias = {}
+    with open(f, encoding="utf-8-sig") as fh:
+        for n, line in enumerate(fh, 1):
+            m = _alias1.match(line)
+            if m:
+                alias[m.group(1)] = m.group(2)
+            m = _aliasn.match(line)
+            if m:
+                alias.update(zip([x.strip() for x in m.group(1).split(",")], [x.strip().split(".")[-1] for x in m.group(2).split(",")]))
+            m = _set.match(line)
+            if not m:
+                continue
+            recv = m.group(1)
+            dll = recv.split(".")[-1] if recv.startswith("ctypes.windll.") else alias.get(recv)
+            if dll:
+                sigs.setdefault((dll.lower(), m.group(2), m.group(3)), {}).setdefault(_norm_sig(m.group(4)), []).append(f"{os.path.basename(f)}:{n}")
+clash = [f"{k[0]}.{k[1]}.{k[2]}: " + " / ".join(",".join(v) for v in d.values()) for k, d in sorted(sigs.items()) if len(d) > 1]
+check("ctypes: one signature per function on the shared ctypes.windll", not clash, "; ".join(clash))
+
 print()
 print("النتيجة:", "كل الفحوصات نجحت" if not fails else f"{len(fails)} فحص فشل")
 sys.exit(1 if fails else 0)
