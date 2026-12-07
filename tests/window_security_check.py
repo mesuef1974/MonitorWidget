@@ -84,7 +84,7 @@ class WidgetProcessScope(unittest.TestCase):
     def namespace(self, run=None):
         ns = dict(ctypes=ctypes, ROOT=r"C:\Users\Owner's Folder\MonitorWidget", json=json,
                   os=os, PWSH="pwsh", CNW=0,
-                  sched=types.SimpleNamespace(remaining_timeout=lambda n:n),
+                  sched=types.SimpleNamespace(remaining_timeout=lambda n:n), pssafe=types.SimpleNamespace(wrap=lambda s: s),
                   subprocess=types.SimpleNamespace(run=run))
         exec(compile(functions({"_widget_process_matches", "widget_stop"}, TREE_WIDGET), "widget-scope", "exec"), ns)
         return ns

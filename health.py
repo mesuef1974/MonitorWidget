@@ -1,5 +1,6 @@
 import re
 import errlog
+import pssafe
 """Health layer on top of db.py: process snapshots (leak detection), disk-fill forecast, GPU samples, hardware/security probe,
 and a transparent 0-100 health score. Pure stdlib. Everything here is explainable: every point lost has a reason string."""
 import json, os, statistics, subprocess, threading, time
@@ -263,7 +264,7 @@ def _read_igpu_ps(nv_vram_mb):
     if topo is not None and not topo["present"]:
         return topo  # integrated GPU disabled/absent: do not mistake the software adapter for it
     try:
-        r = subprocess.run([PWSH, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", IGPU_PS], capture_output=True, timeout=40, creationflags=CNW)
+        r = subprocess.run([PWSH, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", pssafe.wrap(IGPU_PS)], capture_output=True, timeout=40, creationflags=CNW)
         d = json.loads(r.stdout.decode("utf-8", "replace").strip() or "{}")
     except Exception:
         return None

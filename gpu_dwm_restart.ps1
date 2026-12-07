@@ -3,6 +3,7 @@
 # الغرض: تحرير ذاكرة الرسوميات التي يحجزها dwm (تسرّب تعريف إنتل المعروف). Windows يعيد تشغيل dwm فورًا:
 # تومض الشاشة لحظة ولا يُغلق أي برنامج. لا وسيطة من الخادم، ولا يُعاد التشغيل مرتين خلال دقيقتين.
 param([string]$Result = 'C:\ProgramData\MonitorWidget\out\clean_dwm_result.json')
+$env:PSModulePath = [string]::Join(';', @([IO.Path]::Combine($PSHOME, 'Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell\Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell\Modules'), [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\Modules')))   # مراجعة 07/12 البند 4: لا وحدات من مجلدات المستخدم (OneDrive\Documents وAppData) في عملية قد تكون مرتفعة
 $ErrorActionPreference = 'Stop'
 $MinGapS = 120
 $t0 = Get-Date

@@ -28,8 +28,18 @@ def _function(name):
 
 class Contracts(unittest.TestCase):
     def test_only_merged_code_from_the_commit(self):
-        self.assertIn("'merge-base', '--is-ancestor', $commit, 'origin/main'", SCRIPT)
-        self.assertIn("'archive', '--format=zip'", SCRIPT)   # من الالتزام لا من الشجرة التي يكتبها المستخدم
+        # مراجعة 07/12 البند 3: ضمن main على GitHub في مرآة محمية، والكود منها لا من المستودع الذي يكتبه المستخدم
+        self.assertIn("'merge-base', '--is-ancestor', $commit, 'refs/remotes/upstream/main'", SCRIPT)
+        self.assertIn("$upstream = 'https://github.com/mesuef1974/MonitorWidget.git'", SCRIPT)
+        code = _function("Install-Code")
+        self.assertIn("Invoke-MirrorGit @('archive', '--format=zip'", code)
+        self.assertIn("Invoke-MirrorGit @('ls-tree'", code)
+        self.assertNotIn("Invoke-RepoGit", code)
+        # git بمسار ثابت لا من PATH، وبلا إعدادات النظام والمستخدم
+        self.assertIn("'Git\cmd\git.exe'", SCRIPT)
+        self.assertNotIn("Get-Command git", SCRIPT)
+        self.assertIn("$env:GIT_CONFIG_NOSYSTEM = '1'", SCRIPT)
+        self.assertIn("'core.fsmonitor=false'", SCRIPT)
 
     def test_isolated_signed_interpreter(self):
         body = _function("Install-Python")
@@ -61,7 +71,9 @@ class Contracts(unittest.TestCase):
         move = _function("Move-Data")
         self.assertIn("check-ignore", move)   # يُنقل المتجاهَل وحده؛ ملفات المالك غير المتتبَّعة تُترك
         self.assertIn("Reset-Tree $app", move)
-        self.assertIn("/setowner '*S-1-5-32-544'", _function("Reset-Tree"))   # المالك يغيّر صلاحيات ملفه، فلا يبقى مالكًا
+        self.assertIn("'/setowner', '*S-1-5-32-544'", _function("Reset-Tree"))   # المالك يغيّر صلاحيات ملفه، فلا يبقى مالكًا
+        self.assertIn("if ($WarnOnly)", _function("Invoke-Icacls"))   # البند 11: رمز الخروج لا يُهمل
+        self.assertIn("throw $msg", _function("Invoke-Icacls"))
 
     def test_policy_and_tasks(self):
         self.assertIn("-PolicyPath \"' + $protPolicy", _function("Set-PolicyTasks"))
@@ -77,7 +89,11 @@ class Contracts(unittest.TestCase):
     def test_verification_rejects_read_token_on_post(self):
         body = _function("Start-AndVerify")
         self.assertIn("StatusCode -eq 401", body)
-        self.assertIn("الخادم المستمع ليس من المسار المحمي", body)
+        # البند 12: كل مستمع على المنفذ هو خادمنا قبل إرسال الرمز الكامل
+        self.assertIn("عملية غريبة تستمع على المنفذ", body)
+        self.assertLess(body.index("Test-OurServer"), body.index("'X-Token' = $tok"))
+        # البند 11: لا نجاح قبل التحقق من الشجرة المحمية
+        self.assertLess(SCRIPT.index("        Assert-SecureTree"), SCRIPT.index("        Start-AndVerify"))
 
     def test_result_is_written_in_the_protected_folder(self):
         self.assertIn("$resultFile = Join-Path $state 'last_result.txt'", SCRIPT)

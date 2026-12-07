@@ -5,6 +5,7 @@
 # يرفع نفسه بطلب UAC واحد بلا نافذة، ويعمل في Windows PowerShell 5.1 وفي pwsh. يشغّله المالك؛ لا تشغّله جلسة نموذج.
 # تنبيه أمني مقصود ومعلوم: ملفات هذا المجلد يكتبها المستخدم العادي، فأي برنامج بصلاحية عادية يعدّلها يعمل تعديله مسؤولًا عند التشغيل التالي.
 param([ValidateSet('Highest', 'Limited')][string]$Level = 'Highest')
+$env:PSModulePath = [string]::Join(';', @([IO.Path]::Combine($PSHOME, 'Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell\Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell\Modules'), [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\Modules')))   # مراجعة 07/12 البند 4: لا وحدات من مجلدات المستخدم (OneDrive\Documents وAppData) في عملية قد تكون مرتفعة
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 # بعد النشر المحمي (deploy_protected.ps1) البيانات في مجلد لا يكتبه إلا المسؤولون: خلفية بصلاحية عادية لا تكتب قاعدتها.

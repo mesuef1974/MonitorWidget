@@ -1,4 +1,5 @@
 ﻿# Apply brand icon everywhere (shortcuts, Start menu, tray, dashboard). Safe: touches only MonitorWidget shortcuts.
+$env:PSModulePath = [string]::Join(';', @([IO.Path]::Combine($PSHOME, 'Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell\Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell\Modules'), [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\Modules')))   # مراجعة 07/12 البند 4: لا وحدات من مجلدات المستخدم (OneDrive\Documents وAppData) في عملية قد تكون مرتفعة
 $root = Join-Path $env:USERPROFILE 'Documents\Scripts\MonitorWidget'
 $ico  = Join-Path $root 'assets\icon.ico'
 if (-not (Test-Path -LiteralPath $ico)) { Write-Host 'icon.ico not found'; return }

@@ -20,6 +20,7 @@
 #   -Rollback : يعيد تعريفات المهام الأصلية وينقل البيانات إلى مجلد المستودع (الرمز المدوَّر يبقى).
 #   -RefreshPython : يعيد نسخ المفسّر ولو لم يتغيّر إصداره.
 param([switch]$Rollback, [switch]$RefreshPython, [string]$PythonHome = '')
+$env:PSModulePath = [string]::Join(';', @([IO.Path]::Combine($PSHOME, 'Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell\Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell\Modules'), [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\Modules')))   # مراجعة 07/12 البند 4: لا وحدات من مجلدات المستخدم (OneDrive\Documents وAppData) في عملية قد تكون مرتفعة
 $ErrorActionPreference = 'Stop'
 $src = $PSScriptRoot
 $secure = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'MonitorWidget'
@@ -49,39 +50,82 @@ if (-not $id.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     if ($Rollback) { $argv += '-Rollback' }
     if ($RefreshPython) { $argv += '-RefreshPython' }
     if ($PythonHome) { $argv += @('-PythonHome', ('"' + $PythonHome + '"')) }
+    $t0 = Get-Date
     try { $p = Start-Process $exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList $argv }
     catch { Write-Error 'رُفض طلب صلاحية المسؤول؛ لم يتغيّر شيء.' -ErrorAction Continue; exit 1 }
-    if (Test-Path -LiteralPath $resultFile) { Get-Content -LiteralPath $resultFile -Encoding UTF8 }
+    # نتيجة هذا التشغيل وحده: ملف أقدم من بدء الطلب نتيجةُ تشغيل سابق (السكربت المرتفع سقط قبل أن يكتب)
+    if ((Test-Path -LiteralPath $resultFile) -and (Get-Item -LiteralPath $resultFile).LastWriteTime -ge $t0) { Get-Content -LiteralPath $resultFile -Encoding UTF8 }
+    else { 'لم يكتب السكربت المرتفع نتيجة هذا التشغيل (سقط قبل البدء؛ رمز الخروج ' + $p.ExitCode + ').' }
     exit $p.ExitCode
 }
 
-# البرنامج بمساره الكامل: أسماء الأوامر في PowerShell لا تفرّق بين الحروف، والدالة تُقدَّم على البرنامج، فدالة باسم git
-# تستدعي نفسها بلا نهاية (فشل النشر الأول 19/11: call depth overflow).
-$gitExe = (Get-Command git -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+# git بمساره الثابت في Program Files (لا يكتبه إلا المسؤولون)، لا من PATH: على PATH الجهاز C:\tools\git قبله ويكتبه
+# المستخدمون المصادَقون، فكان git المزروع هناك يُشغَّل مسؤولًا (مراجعة 07/12). والمسار الكامل يتجنّب أيضًا دالة باسم git
+# تستدعي نفسها (فشل النشر الأول 19/11: call depth overflow).
+$gitExe = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Git\cmd\git.exe'
+if (-not (Test-Path -LiteralPath $gitExe -PathType Leaf)) { Set-Content -LiteralPath $resultFile -Value "لا git في $gitExe؛ ثبّت Git for Windows." -Encoding UTF8; exit 1 }
+# git بلا إعدادات النظام ولا المستخدم ولا كائنات بديلة ولا مطالبة: الإعدادات العامة يكتبها المستخدم (مرشّحات وأوامر تُنفَّذ)
+$env:GIT_CONFIG_NOSYSTEM = '1'; $env:GIT_CONFIG_GLOBAL = '/dev/null'; $env:GIT_NO_REPLACE_OBJECTS = '1'; $env:GIT_TERMINAL_PROMPT = '0'
+$gitSafe = @('-c', 'core.quotePath=false', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=NUL', '-c', 'http.sslBackend=schannel',
+    '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always', '-c', 'protocol.file.allow=always')
+# مراجعة 07/12 البند 3: المستودع يكتبه المستخدم العادي، فمرجعه origin/main المحلي وكائناته لا يُوثق بها. الكود يُؤخذ من مرآة
+# محمية يجلبها النشر من GitHub مباشرة (index-pack يتحقق من بصمة كل كائن)، والمستودع المحلي يعطي رقم الالتزام وحده.
+$mirror = Join-Path $state 'repo.git'
+$upstream = 'https://github.com/mesuef1974/MonitorWidget.git'
 $log = New-Object System.Collections.Generic.List[string]
 function Say([string]$m) { $log.Add(('{0:HH:mm:ss} {1}' -f (Get-Date), $m)) }
 $admins = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')
 $system = New-Object Security.Principal.SecurityIdentifier('S-1-5-18')
 
-function Invoke-RepoGit([string[]]$GitArgs) {
-    # المستودع يملكه المستخدم والعملية مسؤول: safe.directory لهذا المجلد وحده
+function Invoke-Git([string[]]$Where, [string[]]$GitArgs, [switch]$Test) {
     # Continue محليًا: في Windows PowerShell 5.1 يرمي Stop على أي سطر في stderr من أمر أصلي
     $ErrorActionPreference = 'Continue'
+    if ($Test) { & $gitExe @gitSafe @Where @GitArgs 2>$null | Out-Null; return ($LASTEXITCODE -eq 0) }
     # الأسماء غير اللاتينية: core.quotePath=false يمنع git من اقتباسها بثمانيات ("docs\330\245...")، وناتجه UTF-8
     # يُفكّ بـ UTF-8 لا بصفحة الرموز الافتراضية للطرفية (فشل النشر الثاني 19/11 عند docs/<اسم عربي>).
     $enc = [Console]::OutputEncoding
     [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
-    try { $out = @(& $gitExe -c core.quotePath=false -c ("safe.directory=" + ($src -replace '\\', '/')) -C $src @GitArgs 2>&1) }
+    try { $out = @(& $gitExe @gitSafe @Where @GitArgs 2>&1) }
     finally { [Console]::OutputEncoding = $enc }
     if ($LASTEXITCODE -ne 0) { throw ('git ' + ($GitArgs -join ' ') + ': ' + ($out -join ' ')) }
     $out | Where-Object { $_ -is [string] -and $_ -ne '' }   # بلا مخرجات = لا عناصر (لا $null واحد يُعدّ عنصرًا)
 }
+# المستودع يملكه المستخدم والعملية مسؤول: safe.directory لهذا المجلد وحده
+function Invoke-RepoGit([string[]]$GitArgs) { Invoke-Git @('-c', ('safe.directory=' + ($src -replace '\\', '/')), '-C', $src) $GitArgs }
+function Test-RepoGit([string[]]$GitArgs) { Invoke-Git @('-c', ('safe.directory=' + ($src -replace '\\', '/')), '-C', $src) $GitArgs -Test }
+function Invoke-MirrorGit([string[]]$GitArgs) { Invoke-Git @('--git-dir=' + $mirror) $GitArgs }
+function Test-MirrorGit([string[]]$GitArgs) { Invoke-Git @('--git-dir=' + $mirror) $GitArgs -Test }
 
-function Test-RepoGit([string[]]$GitArgs) {
-    # أوامر git التي جوابها رمز الخروج وحده (check-ignore، merge-base --is-ancestor)
-    $ErrorActionPreference = 'Continue'
-    & $gitExe -c core.quotePath=false -c ("safe.directory=" + ($src -replace '\\', '/')) -C $src @GitArgs 2>$null | Out-Null
-    $LASTEXITCODE -eq 0
+function Sync-Mirror {
+    # مرآة عارية في deploy المحمي، تُجلب main إليها من GitHub في كل نشر (تزايديًّا بعد الأول)
+    if ((Test-Path -LiteralPath $mirror) -and ((Get-Item -LiteralPath $mirror -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "$mirror وصلة لا مجلد." }
+    if (-not (Test-Path -LiteralPath (Join-Path $mirror 'HEAD'))) {
+        Remove-Item -LiteralPath $mirror -Recurse -Force -ErrorAction SilentlyContinue
+        Invoke-Git @() @('init', '--quiet', '--bare', $mirror) | Out-Null
+    }
+    Invoke-MirrorGit @('fetch', '--quiet', '--no-tags', '--no-recurse-submodules', $upstream, '+refs/heads/main:refs/remotes/upstream/main') | Out-Null
+    [string](Invoke-MirrorGit @('rev-parse', 'refs/remotes/upstream/main'))
+}
+
+$icacls = Join-Path ([Environment]::SystemDirectory) 'icacls.exe'
+function Invoke-Icacls([string[]]$IcArgs, [switch]$WarnOnly) {
+    # مراجعة 07/12 البند 11: كان رمز خروج icacls يُهمل فيُعلن «حُصّنت» ولو فشل نقل الملكية
+    $out = @(& $icacls @IcArgs 2>&1)
+    if ($LASTEXITCODE -ne 0) {
+        $msg = 'icacls ' + ($IcArgs -join ' ') + ': ' + ((@($out) | Select-Object -Last 2) -join ' ')
+        if ($WarnOnly) { Say ('تحذير: ' + $msg) } else { throw $msg }
+    }
+}
+
+function Get-Listeners {
+    # كل العمليات المستمعة على منفذ الخادم (لا PID يعلنه المستجيب نفسه في /api/healthz)
+    @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | ForEach-Object { [int]$_.OwningProcess } | Sort-Object -Unique)
+}
+
+function Test-OurServer([int]$ProcId) {
+    $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$ProcId"
+    return [bool]($proc -and ([string]$proc.ExecutablePath).StartsWith($py, [StringComparison]::OrdinalIgnoreCase) -and
+        [string]$proc.CommandLine -match [regex]::Escape((Join-Path $app 'server.py')))
 }
 
 function Get-ServerPid {
@@ -114,8 +158,8 @@ function Write-Secret([string]$Path, [switch]$AdminOnly) {
 
 function Reset-Tree([string]$Path) {
     # الملكية للمسؤولين ثم الصلاحيات موروثة من المجلد المحمي (المستخدم المالك يستطيع تغيير صلاحيات ملفه، فلا يبقى مالكًا)
-    & icacls $Path /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
-    & icacls $Path /reset /T /C /Q | Out-Null
+    Invoke-Icacls @($Path, '/setowner', '*S-1-5-32-544', '/T', '/C', '/Q')
+    Invoke-Icacls @($Path, '/reset', '/T', '/C', '/Q')
 }
 
 function Set-TaskExecXml([string]$Xml, [string]$Command, [string]$Arguments, [string]$WorkDir) {
@@ -218,6 +262,14 @@ function Install-Python {
     if ($LASTEXITCODE -ge 8) { throw "فشل نسخ المفسّر (robocopy $LASTEXITCODE)." }
     $dll = Get-ChildItem -LiteralPath $tmp -Filter 'python3*.dll' | Where-Object Name -ne 'python3.dll' | Select-Object -First 1
     if (-not $dll) { throw 'لا مكتبة python3XX.dll في النسخة.' }
+    # مراجعة 07/12 البند 20: كل ثنائي في النسخة (لا python.exe وحده) موقّع من PSF أو Microsoft، ويُفحص المنسوخ لا المصدر
+    $unsigned = @(Get-ChildItem -LiteralPath $tmp -Recurse -File -Include '*.exe', '*.dll', '*.pyd' | Where-Object {
+            $sg = Get-AuthenticodeSignature -LiteralPath $_.FullName
+            -not (($sg.Status -eq 'Valid' -and $sg.SignerCertificate.Subject -match 'Python Software Foundation') -or (Test-MicrosoftSigned $_.FullName)) })
+    if ($unsigned.Count) {
+        Remove-Item -LiteralPath $tmp -Recurse -Force
+        throw ('ثنائيات غير موقّعة من PSF أو Microsoft في المفسّر المصدر: ' + (($unsigned | Select-Object -First 5 | ForEach-Object { $_.Name }) -join '، '))
+    }
     Set-PythonPath $tmp
     if (Test-Path -LiteralPath $py) { Remove-Item -LiteralPath $py -Recurse -Force }
     Move-Item -LiteralPath $tmp -Destination $py
@@ -229,10 +281,10 @@ function Install-Code([string]$Commit) {
     $stage = Join-Path $state 'staging'
     $zip = Join-Path $state 'release.zip'
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
-    Invoke-RepoGit @('archive', '--format=zip', '-o', $zip, $Commit) | Out-Null
+    Invoke-MirrorGit @('archive', '--format=zip', '-o', $zip, $Commit) | Out-Null   # من المرآة المحمية لا من المستودع
     Expand-Archive -LiteralPath $zip -DestinationPath $stage
     Remove-Item -LiteralPath $zip -Force
-    $files = @(Invoke-RepoGit @('ls-tree', '-r', '--name-only', $Commit) | Where-Object { $_ -notmatch $notShipped })
+    $files = @(Invoke-MirrorGit @('ls-tree', '-r', '--name-only', $Commit) | Where-Object { $_ -notmatch $notShipped })
     New-Item -ItemType Directory -Force -Path $app | Out-Null
     $manifestPath = Join-Path $app '.deployment\manifest.json'
     $old = @()
@@ -250,7 +302,7 @@ function Install-Code([string]$Commit) {
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $manifestPath) | Out-Null
     [ordered]@{ destination = $app; commit = $Commit; deployedAt = (Get-Date).ToString('o'); files = $files } |
         ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
-    foreach ($rel in $files) { & icacls (Join-Path $app ($rel -replace '/', '\')) /setowner '*S-1-5-32-544' /C /Q | Out-Null }
+    foreach ($rel in $files) { Invoke-Icacls @((Join-Path $app ($rel -replace '/', '\')), '/setowner', '*S-1-5-32-544', '/C', '/Q') }
     Say ('نُشر الالتزام ' + $Commit.Substring(0, 7) + ' إلى app: ' + $files.Count + ' ملفًا، وحُذف ' + $gone.Count + '.')
 }
 
@@ -334,8 +386,8 @@ function Set-PolicyTasks {
     if (-not (Test-Path -LiteralPath $protPolicy)) {
         if (-not (Test-Path -LiteralPath $userPolicy)) { throw "لا سياسة تنظيف في $userPolicy لزرع نسختها المحمية." }
         Copy-Item -LiteralPath $userPolicy -Destination $protPolicy
-        & icacls $protPolicy /setowner '*S-1-5-32-544' /C /Q | Out-Null
-        & icacls $protPolicy /reset /C /Q | Out-Null
+        Invoke-Icacls @($protPolicy, '/setowner', '*S-1-5-32-544', '/C', '/Q')
+        Invoke-Icacls @($protPolicy, '/reset', '/C', '/Q')
         Say 'زُرعت النسخة المحمية من سياسة التنظيف.'
     }
     foreach ($n in $policyTasks) {
@@ -390,6 +442,17 @@ function Set-ProbeTask {
 function Start-AndVerify {
     Start-ScheduledTask -TaskName 'MonitorWidget-Server-Logon'
     Start-ScheduledTask -TaskName 'MonitorWidget-Agent'
+    # مراجعة 07/12 البند 12: الرمز الكامل لا يُرسل إلا إلى خادمنا: كل مستمع على المنفذ يجب أن يكون المفسّر المحمي بـ app\server.py
+    $srvPid = 0
+    for ($i = 0; $i -lt 60 -and -not $srvPid; $i++) {
+        Start-Sleep 1
+        $ls = Get-Listeners
+        if (-not $ls.Count) { continue }
+        $strange = @($ls | Where-Object { -not (Test-OurServer $_) })
+        if ($strange.Count) { throw ('عملية غريبة تستمع على المنفذ ' + $port + ' (PID ' + ($strange -join '، ') + ')؛ لم يُرسل الرمز.') }
+        $srvPid = $ls[0]
+    }
+    if (-not $srvPid) { throw 'لم يستمع الخادم المحمي خلال 60 ثانية؛ راجع logs\server.log في app.' }
     $tok = [IO.File]::ReadAllText((Join-Path $app '.token')).Trim()
     $m = $null
     for ($i = 0; $i -lt 60 -and -not $m; $i++) {
@@ -397,11 +460,8 @@ function Start-AndVerify {
         try { $m = Invoke-RestMethod "http://127.0.0.1:$port/api/mini" -Headers @{ 'X-Token' = $tok } -TimeoutSec 3 } catch {}
     }
     if (-not $m) { throw 'لم يستجب الخادم المحمي خلال 60 ثانية؛ راجع monitor.log في app.' }
-    $srvPid = Get-ServerPid
-    $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$srvPid"
-    if (-not $proc -or -not ([string]$proc.ExecutablePath).StartsWith($py, [StringComparison]::OrdinalIgnoreCase) -or [string]$proc.CommandLine -notmatch [regex]::Escape($app)) {
-        throw ('الخادم المستمع ليس من المسار المحمي: ' + $proc.ExecutablePath + ' ' + $proc.CommandLine)
-    }
+    $after = Get-Listeners
+    if ($after.Count -ne 1 -or $after[0] -ne $srvPid -or -not (Test-OurServer $srvPid)) { throw ('تغيّر المستمع على المنفذ أثناء التحقق: ' + ($after -join '، ')) }
     if (-not [bool]$m.admin) { throw 'الخادم المحمي يجيب admin=false.' }
     $rtok = [IO.File]::ReadAllText((Join-Path $app '.token.read')).Trim()
     try { Invoke-RestMethod "http://127.0.0.1:$port/api/mini" -Headers @{ 'X-Token' = $rtok } -TimeoutSec 5 | Out-Null } catch { throw 'رمز القراءة رُفض في GET.' }
@@ -441,7 +501,7 @@ function Invoke-Rollback {
         Update-QuarantinePaths (Join-Path $src 'monitor.db') (Join-Path $app 'quarantine') (Join-Path $src 'quarantine')
         if (Test-Path -LiteralPath (Join-Path $app '.token')) {   # نقل لم يكتمل قد يسبق إنشاء الرمز المحمي
             Copy-Item -LiteralPath (Join-Path $app '.token') -Destination (Join-Path $src '.token') -Force
-            & icacls (Join-Path $src '.token') /reset /C /Q | Out-Null
+            Invoke-Icacls @((Join-Path $src '.token'), '/reset', '/C', '/Q') -WarnOnly
         }
         Remove-Item -LiteralPath $marker -Force
     }
@@ -462,11 +522,47 @@ function Protect-SecureTree {
             -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -and (Get-Acl -LiteralPath $_.FullName).AreAccessRulesProtected
         } | ForEach-Object { $_.FullName })
     foreach ($d in $dirs) {
-        & icacls $d /grant '*S-1-3-4:(OI)(CI)(RX)' /C /Q | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "تعذّر وضع OWNER RIGHTS على $d" }
+        Invoke-Icacls @($d, '/grant', '*S-1-3-4:(OI)(CI)(RX)', '/C', '/Q')
     }
-    & icacls $secure /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
+    Invoke-Icacls @($secure, '/setowner', '*S-1-5-32-544', '/T', '/C', '/Q') -WarnOnly   # ملفات Edge المفتوحة قد تُرفض؛ Assert-SecureTree يحكم
     Say ('حُصّنت ملكية المجلد المحمي: OWNER RIGHTS على ' + $dirs.Count + ' مجلدًا، والملكية للمسؤولين في الشجرة كلها.')
+}
+
+function Assert-SecureTree {
+    # مراجعة 07/12 البند 11: النشر لا يُعلن النجاح إلا والشجرة المحمية فعلًا للمسؤولين: كل مجلد (عدا البيانات الضخمة وملفات
+    # تعريف المتصفح) وكل ملف كود منشور وملفات المفسّر والمحرّك، مالكه المسؤولون أو النظام ولا يكتب فيه غيرهما. المجلد يكفي
+    # للملفات الجديدة (لا زرع json.py في app)، والملف للاستبدال. القيود الموروثة للأبناء وحدها (InheritOnly) لا تُحتسب على الكائن نفسه.
+    . (Join-Path $app 'shellpaths.ps1')   # Test-MwAdminOnlyAcl من الكود المنشور للتو
+    $sid = [Security.Principal.SecurityIdentifier]
+    $skip = @((Join-Path $app 'cleanup_apps'), (Join-Path $app 'quarantine'), (Join-Path $secure 'shell\profiles')) | ForEach-Object { $_.TrimEnd('\') + '\' }
+    $bad = New-Object System.Collections.Generic.List[string]
+    $test = {
+        param([string]$P)
+        try {
+            $acl = Get-Acl -LiteralPath $P
+            $rules = @($acl.GetAccessRules($true, $true, $sid) | Where-Object { -not ($_.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) } |
+                ForEach-Object { [pscustomobject]@{ Sid = $_.IdentityReference.Value; Allow = ($_.AccessControlType -eq 'Allow'); Rights = [long][int]$_.FileSystemRights } })
+            if (-not (Test-MwAdminOnlyAcl $acl.GetOwner($sid).Value $rules)) { $bad.Add($P) }
+        } catch { $bad.Add($P + ' (' + $_.Exception.Message + ')') }
+    }
+    $stack = New-Object System.Collections.Generic.Stack[string]
+    $stack.Push($secure)
+    $n = 0
+    while ($stack.Count) {
+        $d = $stack.Pop()
+        if (@($skip | Where-Object { ($d.TrimEnd('\') + '\').StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }).Count) { continue }
+        & $test $d; $n++
+        foreach ($c in Get-ChildItem -LiteralPath $d -Directory -Force -ErrorAction SilentlyContinue) {
+            if ($c.Attributes -band [IO.FileAttributes]::ReparsePoint) { $bad.Add($c.FullName + ' (وصلة)'); continue }
+            $stack.Push($c.FullName)
+        }
+    }
+    $files = @((Get-Content -LiteralPath (Join-Path $app '.deployment\manifest.json') -Raw | ConvertFrom-Json).files | ForEach-Object { Join-Path $app ($_ -replace '/', '\') }) +
+        @(Get-ChildItem -LiteralPath $py, (Join-Path $secure 'bin'), $cleanupDir -File -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }) +
+        @((Join-Path $app '.token'))
+    foreach ($f in $files) { if (Test-Path -LiteralPath $f) { & $test $f; $n++ } }
+    if ($bad.Count) { throw ('في المجلد المحمي ما يكتبه أو يملكه غير المسؤولين (' + $bad.Count + '): ' + (($bad | Select-Object -First 5) -join '؛ ')) }
+    Say ('الشجرة المحمية سليمة: ' + $n + ' عنصرًا مالكه المسؤولون أو النظام ولا يكتب فيه غيرهما.')
 }
 
 function Test-MicrosoftSigned([string]$Path) {
@@ -495,8 +591,8 @@ function Install-ShellDir {
     }
     New-Item -ItemType Directory -Force -Path $shellDir | Out-Null
     if (Get-ChildItem -LiteralPath $shellDir -Force -ErrorAction SilentlyContinue) {
-        & icacls $shellDir /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
-        & icacls (Join-Path $shellDir '*') /reset /T /C /Q | Out-Null   # المحتوى يرث من الجذر المحمي أدناه
+        Invoke-Icacls @($shellDir, '/setowner', '*S-1-5-32-544', '/T', '/C', '/Q') -WarnOnly
+        Invoke-Icacls @((Join-Path $shellDir '*'), '/reset', '/T', '/C', '/Q') -WarnOnly   # المحتوى يرث من الجذر المحمي أدناه
     }
     $acl = New-Object Security.AccessControl.DirectorySecurity
     $acl.SetOwner($admins)
@@ -544,7 +640,12 @@ try {
     else {
         if (-not (Test-Path -LiteralPath (Join-Path $src '.git'))) { throw "$src ليس مستودع المرصد." }
         $commit = [string](Invoke-RepoGit @('rev-parse', 'HEAD'))
-        if (-not (Test-RepoGit @('merge-base', '--is-ancestor', $commit, 'origin/main'))) { throw 'HEAD ليس ضمن origin/main: لا يُنشر إلا ما دُمج.' }
+        if ($commit -notmatch '^[0-9a-f]{40}$') { throw "رقم الالتزام من المستودع غير صالح: $commit" }
+        $tip = Sync-Mirror
+        if (-not (Test-MirrorGit @('merge-base', '--is-ancestor', $commit, 'refs/remotes/upstream/main'))) {
+            throw ('HEAD ' + $commit.Substring(0, 7) + ' ليس ضمن main على GitHub (' + $tip.Substring(0, 7) + '): لا يُنشر إلا ما دُمج.')
+        }
+        Say ('الالتزام ' + $commit.Substring(0, 7) + ' ضمن main على GitHub (' + $tip.Substring(0, 7) + ')؛ الكود من المرآة المحمية.')
         Install-Python
         Set-PythonPath $py
         Save-TaskXml $runBackup
@@ -558,6 +659,7 @@ try {
         Set-BackendTasks; $registered = $true
         Set-ProbeTask
         Protect-SecureTree
+        Assert-SecureTree
         Start-AndVerify
         $code = 0
     }

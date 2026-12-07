@@ -1,4 +1,5 @@
 # Read-only: analyses crash.dmp with the console debugger shipped inside WinDbg. Writes crash_analysis.txt next to this script.
+$env:PSModulePath = [string]::Join(';', @([IO.Path]::Combine($PSHOME, 'Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell\Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell\Modules'), [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\Modules')))   # مراجعة 07/12 البند 4: لا وحدات من مجلدات المستخدم (OneDrive\Documents وAppData) في عملية قد تكون مرتفعة
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $dump = Join-Path $here 'crash.dmp'
 $out  = Join-Path $here 'crash_analysis.txt'

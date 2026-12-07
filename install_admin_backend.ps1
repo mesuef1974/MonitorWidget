@@ -2,6 +2,7 @@
 # يُشغَّل مرة واحدة من PowerShell «كمسؤول». بعده: الإقلاع يشغّل الويجت فقط (MonitorWidget-Launch)،
 # والويجت يطلب هذه المهمة (عند الإقلاع وعند أي انقطاع)، فيفتح التطبيق مرفوعًا.
 # تراجع: Register-ScheduledTask -Xml (Get-Content backups\MonitorWidget-Agent.pre_admin.xml -Raw) -TaskName MonitorWidget-Agent -Force
+$env:PSModulePath = [string]::Join(';', @([IO.Path]::Combine($PSHOME, 'Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell\Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell\Modules'), [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\Modules')))   # مراجعة 07/12 البند 4: لا وحدات من مجلدات المستخدم (OneDrive\Documents وAppData) في عملية قد تكون مرتفعة
 $ErrorActionPreference = 'Stop'
 $id = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 if (-not $id.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'شغّل هذا السكربت من PowerShell بصلاحية مسؤول.' }

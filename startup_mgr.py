@@ -1,6 +1,7 @@
 """Startup manager: lists what starts with Windows and switches each item on or off (the same switch Task Manager uses)."""
 import json, os, subprocess, threading, time, winreg
 import bootaudit, db, health, updwatch
+import pssafe
 
 CNW = 0x08000000
 RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -73,7 +74,7 @@ def _item(source, name, cmd, enabled, writable, run=None):
 
 def _tasks():
     try:
-        r = subprocess.run([PWSH, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", TASK_PS],
+        r = subprocess.run([PWSH, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", pssafe.wrap(TASK_PS)],
                            capture_output=True, timeout=40, creationflags=CNW)
         raw = r.stdout.decode("utf-8", "replace").strip()
         data = json.loads(raw) if raw else []
@@ -185,7 +186,7 @@ def toggle(body):
             return 403, {"error": "مهمة بصلاحية مسؤول ملفها يكتبه المستخدم؛ لا تُفعَّل من هنا"}
         # values travel as environment variables, never interpolated into the command text; the verb comes from a fixed pair
         ps = ("Enable" if en else "Disable") + "-ScheduledTask -TaskName $env:MW_TN -TaskPath $env:MW_TP | Out-Null"
-        r = subprocess.run([PWSH, "-NoProfile", "-Command", ps], env=dict(os.environ, MW_TN=it["name"], MW_TP=it["path"]),
+        r = subprocess.run([PWSH, "-NoProfile", "-Command", pssafe.wrap(ps)], env=dict(os.environ, MW_TN=it["name"], MW_TP=it["path"]),
                            capture_output=True, timeout=30, creationflags=CNW)
         if r.returncode != 0:
             return 500, {"error": "task change failed"}

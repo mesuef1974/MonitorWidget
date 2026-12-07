@@ -19,6 +19,7 @@ import string
 import subprocess
 import threading
 import time
+import pssafe
 
 import errlog
 import netwatch
@@ -78,7 +79,7 @@ $o | ConvertTo-Json -Depth 5 -Compress
 # ───────── PowerShell (مسبار واحد) ─────────
 def run_probe():
     """dict من المسبار، أو {"err": نص} إن فشل كله (المهلة أو JSON غير صالح)."""
-    enc = base64.b64encode(PS.encode("utf-16-le")).decode("ascii")
+    enc = base64.b64encode(pssafe.wrap(PS).encode("utf-16-le")).decode("ascii")
     try:
         r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", enc],
                            capture_output=True, timeout=PS_TIMEOUT, creationflags=CNW, check=False)

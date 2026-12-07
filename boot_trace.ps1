@@ -3,6 +3,7 @@
 # v2: names which services live inside each svchost, and shows the command line of pwsh/python/node/WMI hosts.
 # -OutDir: مجلد المخرجات. المهمة المسجّلة (register_boot_trace.ps1) تشغّل النسخة المحمية في ProgramData وتمرّر مجلد out المحمي.
 param([string]$OutDir)
+$env:PSModulePath = [string]::Join(';', @([IO.Path]::Combine($PSHOME, 'Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell\Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell\Modules'), [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\Modules')))   # مراجعة 07/12 البند 4: لا وحدات من مجلدات المستخدم (OneDrive\Documents وAppData) في عملية قد تكون مرتفعة
 $ErrorActionPreference = 'SilentlyContinue'
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logs = if ($OutDir) { $OutDir } else { Join-Path $dir 'logs' }

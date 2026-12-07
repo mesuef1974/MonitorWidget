@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import time
+import pssafe
 
 import infra
 import mwsched as sched
@@ -81,7 +82,7 @@ def widget_stop():
     # Query only PowerShell hosts; process command lines stay in memory and are
     # never logged. No filesystem path or untrusted string is interpolated into PS.
     query = "$ErrorActionPreference='Stop'; $rows=@(Get-CimInstance Win32_Process -Filter \"Name = 'pwsh.exe' OR Name = 'powershell.exe'\" | Select-Object Name,ProcessId,CommandLine,@{n='CreationTicks';e={$_.CreationDate.ToUniversalTime().Ticks.ToString()}}); ConvertTo-Json -InputObject $rows -Compress"
-    result = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-Command", query], capture_output=True, timeout=sched.remaining_timeout(20), creationflags=CNW)
+    result = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-Command", pssafe.wrap(query)], capture_output=True, timeout=sched.remaining_timeout(20), creationflags=CNW)
     if result.returncode != 0:
         raise RuntimeError("widget process query failed")
     try:
@@ -100,7 +101,7 @@ def widget_stop():
             raise RuntimeError("widget process identity invalid")
         # Recheck creation time so PID reuse cannot target a replacement process.
         stop = "$ErrorActionPreference='Stop'; $p=Get-CimInstance Win32_Process -Filter 'ProcessId = %d'; if($p){if($p.CreationDate.ToUniversalTime().Ticks.ToString() -ne '%s'){throw 'identity changed'}; Stop-Process -Id %d -Force -ErrorAction Stop}" % (pid, ticks, pid)
-        stopped = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-Command", stop], capture_output=True, timeout=sched.remaining_timeout(20), creationflags=CNW)
+        stopped = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-Command", pssafe.wrap(stop)], capture_output=True, timeout=sched.remaining_timeout(20), creationflags=CNW)
         if stopped.returncode != 0:
             raise RuntimeError("widget stop failed")
 

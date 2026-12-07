@@ -1,6 +1,7 @@
 ﻿# إعادة تشغيل الويدجت فقط (لا الوكيل ولا الخادم)، مع التحقق من أن عملية جديدة ظهرت فعلًا.
 # الويدجت يعمل مسؤولًا عبر المهمة MonitorWidget-Launch: الجلسة العادية لا ترى سطر أمره ولا تستطيع إنهاءه،
 # فكانت النسخة السابقة تطبع «widget restarted» دون أن تفعل شيئًا. الآن يرفع السكربت نفسه (طلب UAC واحد، بلا نافذة).
+$env:PSModulePath = [string]::Join(';', @([IO.Path]::Combine($PSHOME, 'Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell\Modules'), [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell\Modules'), [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\Modules')))   # مراجعة 07/12 البند 4: لا وحدات من مجلدات المستخدم (OneDrive\Documents وAppData) في عملية قد تكون مرتفعة
 $ErrorActionPreference = 'Stop'
 $r = $PSScriptRoot
 $live = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'MonitorWidget\app'
