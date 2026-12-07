@@ -9,6 +9,7 @@ import threading
 import subprocess
 
 import db
+import evtitle
 import secure
 import reapercfg
 import health
@@ -275,8 +276,8 @@ def reaper_info():
     acts = list(recent)
     return {"mode": mode, "modeCfg": mode_cfg, "maxAgeMin": rp.get("maxAgeMinutes"), "maxCpuS": rp.get("maxCpuSeconds"), "bareMin": rp.get("bareClaudeShellMinutes", 240),
             "killBare": bool(rp.get("killBareClaudeShells")), "protect": rp.get("protect") or [], "killed24h": killed, "would24h": would,
-            "last": ({"ts": last[0], "text": (last[2] or last[1] or "")[:160]} if last else None),
-            "acts": [{"ts": a[0], "sev": a[1], "text": (a[3] or a[2] or "")[:200], "kill": bool(re.search(r"killed=[1-9]", a[2] or ""))} for a in acts]}
+            "last": ({"ts": last[0], "text": (last[2] or evtitle.ar(last[1]) or "")[:160]} if last else None),
+            "acts": [{"ts": a[0], "sev": a[1], "text": (a[3] or evtitle.ar(a[2]) or "")[:200], "kill": bool(re.search(r"killed=[1-9]", a[2] or ""))} for a in acts]}
 
 
 def procs_payload():
@@ -647,7 +648,7 @@ def alerts_payload():
                          "ORDER BY ts DESC LIMIT %d" % (",".join("?" * len(ALERT_SOURCES)), ALERT_FETCH), ALERT_SOURCES).fetchall()
         if not rows:
             rows = c.execute("SELECT ts,source,severity,title,detail FROM events WHERE severity!='info' ORDER BY ts DESC LIMIT ?", (ALERT_FETCH,)).fetchall()
-    return {"cfg": alertcfg.get(), "defaults": alertcfg.DEFAULTS, "limits": alertcfg.LIMITS, "log": _merge_commit_alerts(rows)}
+    return {"cfg": alertcfg.get(), "defaults": alertcfg.DEFAULTS, "limits": alertcfg.LIMITS, "log": evtitle.rows(_merge_commit_alerts(rows))}
 
 
 def alerts_set(body):

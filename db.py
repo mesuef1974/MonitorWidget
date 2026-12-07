@@ -1,6 +1,7 @@
 """SQLite history store for the monitor (stdlib only). One file next to the server: monitor.db (WAL).
 Tables: samples, events, cleanup_runs, trims (سجل قديم للقراءة فقط؛ لا يكتب فيه شيء منذ حذف التنظيف الخفيف), meta. Importers are idempotent (UNIQUE keys + byte offsets in meta)."""
 import contextlib, json, os, re, sqlite3, threading, time
+import evtitle
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 HOME = os.environ.get("USERPROFILE", "")
@@ -383,7 +384,7 @@ def events(limit=10, offset=0, sev=None, q=None, rng=None):
         c = conn()
         total = c.execute("SELECT COUNT(*) FROM events WHERE " + sql, a).fetchone()[0]
         rows = [dict(r) for r in c.execute("SELECT ts,source,severity,title,detail FROM events WHERE " + sql + " ORDER BY ts DESC, id DESC LIMIT ? OFFSET ?", a + [limit, offset])]
-    return {"total": total, "rows": rows}
+    return {"total": total, "rows": evtitle.rows(rows)}
 
 
 def runs(limit=10, offset=0):
