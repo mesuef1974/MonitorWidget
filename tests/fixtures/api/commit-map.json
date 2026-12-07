@@ -69,7 +69,8 @@
    "containers": {
     "count": 0,
     "memMB": 0
-   }
+   },
+   "unloadable": true
   },
   {
    "id": "wsl",

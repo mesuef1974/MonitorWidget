@@ -1,0 +1,224 @@
+﻿<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<test-results xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="nunit_schema_2.5.xsd" name="Pester" total="91" errors="0" failures="0" not-run="0" inconclusive="0" ignored="0" skipped="0" invalid="0" date="2026-12-07" time="14:49:16">
+  <environment machine-name="SMA_LAPTOB" os-version="10.0.26300" cwd="C:\Users\mesue\AppData\Local\Temp\claude\s\679762998443\scratchpad\wt_p3" platform="Microsoft Windows 11 Home|C:\WINDOWS|\Device\Harddisk0\Partition3" user-domain="SMA_LAPTOB" user="mesue" nunit-version="2.5.8.0" clr-version="10.0.15" />
+  <culture-info current-culture="en-US" current-uiculture="en-US" />
+  <test-suite type="TestFixture" name="Pester" executed="True" result="Success" success="True" time="11.4116" asserts="0" description="Pester">
+    <results>
+      <test-suite type="TestFixture" name="C:\Users\mesue\AppData\Local\Temp\claude\s\679762998443\scratchpad\wt_p3\tests\widget_functions.Tests.ps1" executed="True" result="Success" success="True" time="11.4116" asserts="0" description="C:\Users\mesue\AppData\Local\Temp\claude\s\679762998443\scratchpad\wt_p3\tests\widget_functions.Tests.ps1">
+        <results>
+          <test-suite type="TestFixture" name="إتمام الطلبات الخلفية" executed="True" result="Success" success="True" time="0.132" asserts="0" description="إتمام الطلبات الخلفية">
+            <results>
+              <test-case description="لا يُعدّ ردّ 428 الملتقط فشلًا: HadErrors ترتفع والمجرى فارغ" name="إتمام الطلبات الخلفية.لا يُعدّ ردّ 428 الملتقط فشلًا: HadErrors ترتفع والمجرى فارغ" time="0.1022" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="حلقات الأقراص الإضافية" executed="True" result="Success" success="True" time="0.1506" asserts="0" description="حلقات الأقراص الإضافية">
+            <results>
+              <test-case description="مستوى القرص بنسبة المستخدم: تحذير عند 85 وخطر عند 93" name="حلقات الأقراص الإضافية.مستوى القرص بنسبة المستخدم: تحذير عند 85 وخطر عند 93" time="0.0086" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="التحديث يستدعي Update-DriveRings بأقراص m.drives قبل الـGPU" name="حلقات الأقراص الإضافية.التحديث يستدعي Update-DriveRings بأقراص m.drives قبل الـGPU" time="0.0046" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="Alpha" executed="True" result="Success" success="True" time="0.1699" asserts="0" description="Alpha">
+            <results>
+              <test-case description="يسبق اللون بقناة الشفافية" name="Alpha.يسبق اللون بقناة الشفافية" time="0.0047" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يقبل اللون بلا علامة #" name="Alpha.يقبل اللون بلا علامة #" time="0.0021" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="Normalize-WidgetOpacity" executed="True" result="Success" success="True" time="0.1982" asserts="0" description="Normalize-WidgetOpacity">
+            <results>
+              <test-case description="الافتراضي 0.96 للقيم الفارغة والمنطقية والنصّية" name="Normalize-WidgetOpacity.الافتراضي 0.96 للقيم الفارغة والمنطقية والنصّية" time="0.0144" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يحصر القيمة بين 0.1 و1.0" name="Normalize-WidgetOpacity.يحصر القيمة بين 0.1 و1.0" time="0.01" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="Get-WidgetKeyAction (لوحة مفاتيح الويدجت)" executed="True" result="Success" success="True" time="0.2126" asserts="0" description="Get-WidgetKeyAction (لوحة مفاتيح الويدجت)">
+            <results>
+              <test-case description="Esc يخفي الويدجت والقائمة مغلقة، ويغلق القائمة إن كانت مفتوحة" name="Get-WidgetKeyAction (لوحة مفاتيح الويدجت).Esc يخفي الويدجت والقائمة مغلقة، ويغلق القائمة إن كانت مفتوحة" time="0.0047" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="Apps وF10 يفتحان القائمة، وسائر المفاتيح لا تُعالَج" name="Get-WidgetKeyAction (لوحة مفاتيح الويدجت).Apps وF10 يفتحان القائمة، وسائر المفاتيح لا تُعالَج" time="0.0051" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="Test-WidgetOpacityLow (حدّ وضوح النص 35%)" executed="True" result="Success" success="True" time="0.2388" asserts="0" description="Test-WidgetOpacityLow (حدّ وضوح النص 35%)">
+            <results>
+              <test-case description="دون 35% منخفضة، ومن 35% فما فوق لا" name="Test-WidgetOpacityLow (حدّ وضوح النص 35%).دون 35% منخفضة، ومن 35% فما فوق لا" time="0.0136" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="القيم غير الصالحة تُطبَّع إلى 0.96 فلا تُعدّ منخفضة" name="Test-WidgetOpacityLow (حدّ وضوح النص 35%).القيم غير الصالحة تُطبَّع إلى 0.96 فلا تُعدّ منخفضة" time="0.0069" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="Lvl" executed="True" result="Success" success="True" time="0.2548" asserts="0" description="Lvl">
+            <results>
+              <test-case description="يصنّف بحسب عتبتي التحذير والخطر (الحدّ ضمن المستوى الأعلى)" name="Lvl.يصنّف بحسب عتبتي التحذير والخطر (الحدّ ضمن المستوى الأعلى)" time="0.0113" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="Fmt-Bytes" executed="True" result="Success" success="True" time="0.2709" asserts="0" description="Fmt-Bytes">
+            <results>
+              <test-case description="يختار الوحدة المناسبة" name="Fmt-Bytes.يختار الوحدة المناسبة" time="0.0095" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="Get-SummaryLevel" executed="True" result="Success" success="True" time="0.2796" asserts="0" description="Get-SummaryLevel">
+            <results>
+              <test-case description="الأسوأ يغلب" name="Get-SummaryLevel.الأسوأ يغلب" time="0.0045" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="Test-AppearanceRecord" executed="True" result="Success" success="True" time="0.2966" asserts="0" description="Test-AppearanceRecord">
+            <results>
+              <test-case description="يقبل سجلًّا صحيحًا" name="Test-AppearanceRecord.يقبل سجلًّا صحيحًا" time="0.0079" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يرفض الأنواع والقيم الخاطئة" name="Test-AppearanceRecord.يرفض الأنواع والقيم الخاطئة" time="0.0047" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="Get-WidgetPlacement" executed="True" result="Success" success="True" time="0.3319" asserts="0" description="Get-WidgetPlacement">
+            <results>
+              <test-case description="يبقي النافذة داخل منطقة العمل" name="Get-WidgetPlacement.يبقي النافذة داخل منطقة العمل" time="0.0281" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يحترم إزاحة شاشة ثانوية" name="Get-WidgetPlacement.يحترم إزاحة شاشة ثانوية" time="0.003" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="Get-Palette (من web/css/tokens.css عبر identity.ps1)" executed="True" result="Success" success="True" time="0.5142" asserts="0" description="Get-Palette (من web/css/tokens.css عبر identity.ps1)">
+            <results>
+              <test-case description="كل لوحة في الوضعين تحمل المفاتيح الأساسية" name="Get-Palette (من web/css/tokens.css عبر identity.ps1).كل لوحة في الوضعين تحمل المفاتيح الأساسية" time="0.1235" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="teal الفاتح يغمّق accent للنصّ فقط" name="Get-Palette (من web/css/tokens.css عبر identity.ps1).teal الفاتح يغمّق accent للنصّ فقط" time="0.0133" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="حبر الشعار من --mark-ink: أخضر العلامة فاتحًا وأبيض داكنًا" name="Get-Palette (من web/css/tokens.css عبر identity.ps1).حبر الشعار من --mark-ink: أخضر العلامة فاتحًا وأبيض داكنًا" time="0.0153" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="الوضع الداكن وبقية اللوحات: نصّ accent يساوي accent" name="Get-Palette (من web/css/tokens.css عبر identity.ps1).الوضع الداكن وبقية اللوحات: نصّ accent يساوي accent" time="0.0172" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="onWarn وknob أبيضان في الفاتح" name="Get-Palette (من web/css/tokens.css عبر identity.ps1).onWarn وknob أبيضان في الفاتح" time="0.0086" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="Convert-IdentityColor" executed="True" result="Success" success="True" time="0.5252" asserts="0" description="Convert-IdentityColor">
+            <results>
+              <test-case description="يوسّع #rgb ويطبّع الأحرف" name="Convert-IdentityColor.يوسّع #rgb ويطبّع الأحرف" time="0.0018" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يمزج rgba فوق الخلفية" name="Convert-IdentityColor.يمزج rgba فوق الخلفية" time="0.0026" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يعيد null لما لا يفهمه" name="Convert-IdentityColor.يعيد null لما لا يفهمه" time="0.0031" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="Read-IdentityTokens" executed="True" result="Success" success="True" time="0.5418" asserts="0" description="Read-IdentityTokens">
+            <results>
+              <test-case description="يطبّق الجذر ثم الثيم ثم اللوحة" name="Read-IdentityTokens.يطبّق الجذر ثم الثيم ثم اللوحة" time="0.0109" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يعيد null لجذر بلا رموز" name="Read-IdentityTokens.يعيد null لجذر بلا رموز" time="0.0018" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="Get-IdentityFonts (خطوط الهوية من tokens.css إلى WPF عبر identity.ps1)" executed="True" result="Success" success="True" time="0.5956" asserts="0" description="Get-IdentityFonts (خطوط الهوية من tokens.css إلى WPF عبر identity.ps1)">
+            <results>
+              <test-case description="رموز الخطوط الأربعة في tokens.css تبدأ بعائلات الهوية المعتمدة" name="Get-IdentityFonts (خطوط الهوية من tokens.css إلى WPF عبر identity.ps1).رموز الخطوط الأربعة في tokens.css تبدأ بعائلات الهوية المعتمدة" time="0.0069" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يحمّل الأدوار الأربعة من assets\fonts بعائلاتها وأوزانها (Zain 400/700 للعناوين والقوائم والنص، Outfit 400/600 للأرقام)" name="Get-IdentityFonts (خطوط الهوية من tokens.css إلى WPF عبر identity.ps1).يحمّل الأدوار الأربعة من assets\fonts بعائلاتها وأوزانها (Zain 400/700 للعناوين والقوائم والنص، Outfit 400/600 للأرقام)" time="0.0238" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="بلا ملفات الخطوط أو بلا رموز يبقى كل دور على Segoe UI" name="Get-IdentityFonts (خطوط الهوية من tokens.css إلى WPF عبر identity.ps1).بلا ملفات الخطوط أو بلا رموز يبقى كل دور على Segoe UI" time="0.0141" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="app_shell.ps1: نسخة واحدة من نافذة التطبيق" executed="True" result="Success" success="True" time="0.6423" asserts="0" description="app_shell.ps1: نسخة واحدة من نافذة التطبيق">
+            <results>
+              <test-case description="نافذة التطبيق: العنوان حرفيًا ومضيف معروف وليست نافذة العملية نفسها" name="app_shell.ps1: نسخة واحدة من نافذة التطبيق.نافذة التطبيق: العنوان حرفيًا ومضيف معروف وليست نافذة العملية نفسها" time="0.0087" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="القرار: تُفتح نافذة واحدة فقط، والنسخة الثانية تُبرز القائمة" name="app_shell.ps1: نسخة واحدة من نافذة التطبيق.القرار: تُفتح نافذة واحدة فقط، والنسخة الثانية تُبرز القائمة" time="0.0054" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="إعادة تشغيل الخادم (-Replace) تستبدل النافذة القائمة لأن جلستها ماتت" name="app_shell.ps1: نسخة واحدة من نافذة التطبيق.إعادة تشغيل الخادم (-Replace) تستبدل النافذة القائمة لأن جلستها ماتت" time="0.0057" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="app_shell.ps1: السقوط إلى Edge وتسجيل المحرك لصفحة الصحة" executed="True" result="Success" success="True" time="0.9719" asserts="0" description="app_shell.ps1: السقوط إلى Edge وتسجيل المحرك لصفحة الصحة">
+            <results>
+              <test-case description="يكتب مخطط الخادم نفسه: engine / reason / ts" name="app_shell.ps1: السقوط إلى Edge وتسجيل المحرك لصفحة الصحة.يكتب مخطط الخادم نفسه: engine / reason / ts" time="0.0145" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يطرح شريط عنوان Edge (40) ولا ينزل عن 480" name="app_shell.ps1: السقوط إلى Edge وتسجيل المحرك لصفحة الصحة.يطرح شريط عنوان Edge (40) ولا ينزل عن 480" time="0.0063" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="وسائط Edge --app: التذكرة نفسها وملف تعريف منفصل والمقاس والموضع المطلوبان" name="app_shell.ps1: السقوط إلى Edge وتسجيل المحرك لصفحة الصحة.وسائط Edge --app: التذكرة نفسها وملف تعريف منفصل والمقاس والموضع المطلوبان" time="0.0044" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يكتب ملف الحالة ذريًّا بلا BOM ويقرؤه الخادم JSON" name="app_shell.ps1: السقوط إلى Edge وتسجيل المحرك لصفحة الصحة.يكتب ملف الحالة ذريًّا بلا BOM ويقرؤه الخادم JSON" time="0.0416" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يعيد false بدل الفشل حين يتعذّر الكتابة" name="app_shell.ps1: السقوط إلى Edge وتسجيل المحرك لصفحة الصحة.يعيد false بدل الفشل حين يتعذّر الكتابة" time="0.057" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="التكبير يحدّه WM_GETMINMAXINFO بمنطقة العمل فلا يغطي شريط المهام، والخطّاف مسجّل على النافذة" name="app_shell.ps1: السقوط إلى Edge وتسجيل المحرك لصفحة الصحة.التكبير يحدّه WM_GETMINMAXINFO بمنطقة العمل فلا يغطي شريط المهام، والخطّاف مسجّل على النافذة" time="0.1856" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="إتاحة الويدجت: AutomationProperties وLiveSetting (WPF معزول، بلا نافذة)" executed="True" result="Success" success="True" time="2.0181" asserts="0" description="إتاحة الويدجت: AutomationProperties وLiveSetting (WPF معزول، بلا نافذة)">
+            <results>
+              <test-case description="الحلقة تحمل اسمها وتقرأ القيمة والوحدة والتلميح بعد Set-Ring" name="إتاحة الويدجت: AutomationProperties وLiveSetting (WPF معزول، بلا نافذة).الحلقة تحمل اسمها وتقرأ القيمة والوحدة والتلميح بعد Set-Ring" time="0.059" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="الرقاقة تقرأ «التسمية: القيمة»" name="إتاحة الويدجت: AutomationProperties وLiveSetting (WPF معزول، بلا نافذة).الرقاقة تقرأ «التسمية: القيمة»" time="0.0207" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="كل مقياس ورقاقة عنصر واحد لقارئ الشاشة، والوحدة والتسمية مرسومتان بلا تكرار" name="إتاحة الويدجت: AutomationProperties وLiveSetting (WPF معزول، بلا نافذة).كل مقياس ورقاقة عنصر واحد لقارئ الشاشة، والوحدة والتسمية مرسومتان بلا تكرار" time="0.0714" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="البديل النصي للرسم: مدى كل سلسلة وآخر قيمة بتقريب الحلقات، أو «جارٍ جمع البيانات»" name="إتاحة الويدجت: AutomationProperties وLiveSetting (WPF معزول، بلا نافذة).البديل النصي للرسم: مدى كل سلسلة وآخر قيمة بتقريب الحلقات، أو «جارٍ جمع البيانات»" time="0.0128" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="الإشعار وتحذير المظهر مناطق حية مهذّبة، وتنبيه المعالج وسؤال التأكيد حازمان" name="إتاحة الويدجت: AutomationProperties وLiveSetting (WPF معزول، بلا نافذة).الإشعار وتحذير المظهر مناطق حية مهذّبة، وتنبيه المعالج وسؤال التأكيد حازمان" time="0.0074" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="زر التقليص وضع واحد بلا قائمة أعماق ولا تأكيد عميق (البند 24)، وأزرار التأكيد للتنظيف وحده" name="إتاحة الويدجت: AutomationProperties وLiveSetting (WPF معزول، بلا نافذة).زر التقليص وضع واحد بلا قائمة أعماق ولا تأكيد عميق (البند 24)، وأزرار التأكيد للتنظيف وحده" time="0.0307" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="قالب أزرار الإجراء فيه حالة تمرير (IsMouseOver) إلى جانب حالة التركيز" name="إتاحة الويدجت: AutomationProperties وLiveSetting (WPF معزول، بلا نافذة).قالب أزرار الإجراء فيه حالة تمرير (IsMouseOver) إلى جانب حالة التركيز" time="0.0222" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="تنبيه حدّ العتامة يظهر دون 35% ويختفي فوقه ويُعلَن كمنطقة حية" name="إتاحة الويدجت: AutomationProperties وLiveSetting (WPF معزول، بلا نافذة).تنبيه حدّ العتامة يظهر دون 35% ويختفي فوقه ويُعلَن كمنطقة حية" time="0.025" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="منزلقة العتامة لها اسم ونص مساعد، وأزرار الرأس مسمّاة" name="إتاحة الويدجت: AutomationProperties وLiveSetting (WPF معزول، بلا نافذة).منزلقة العتامة لها اسم ونص مساعد، وأزرار الرأس مسمّاة" time="0.0051" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="أولوية عملية الويدجت" executed="True" result="Success" success="True" time="2.0384" asserts="0" description="أولوية عملية الويدجت">
+            <results>
+              <test-case description="ترفع صنف المجدول (أقل من العادي أو خامل) إلى العادي وتعيد الصنف السابق" name="أولوية عملية الويدجت.ترفع صنف المجدول (أقل من العادي أو خامل) إلى العادي وتعيد الصنف السابق" time="0.0059" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="لا تمسّ صنفًا عاديًّا أو أعلى" name="أولوية عملية الويدجت.لا تمسّ صنفًا عاديًّا أو أعلى" time="0.0048" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="تُستدعى عند بدء الويدجت على العملية الحالية" name="أولوية عملية الويدجت.تُستدعى عند بدء الويدجت على العملية الحالية" time="0.0048" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="كاشف تجمّد الواجهة: السكون ليس تجمّدًا" executed="True" result="Success" success="True" time="2.0704" asserts="0" description="كاشف تجمّد الواجهة: السكون ليس تجمّدًا">
+            <results>
+              <test-case description="سكون الجهاز بين نبضتين: لا تجمّد، ويُسجَّل زمن السكون" name="كاشف تجمّد الواجهة: السكون ليس تجمّدًا.سكون الجهاز بين نبضتين: لا تجمّد، ويُسجَّل زمن السكون" time="0.0084" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="تجمّد حقيقي والجهاز يقظ: يُحسب بزمن اليقظة" name="كاشف تجمّد الواجهة: السكون ليس تجمّدًا.تجمّد حقيقي والجهاز يقظ: يُحسب بزمن اليقظة" time="0.0027" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="تجمّد ثم سكون في الفجوة نفسها: يُسجَّلان معًا كلٌّ بمقداره" name="كاشف تجمّد الواجهة: السكون ليس تجمّدًا.تجمّد ثم سكون في الفجوة نفسها: يُسجَّلان معًا كلٌّ بمقداره" time="0.0025" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="نبضة عادية: لا شيء، وحدّ 5 ثوانٍ غير شامل" name="كاشف تجمّد الواجهة: السكون ليس تجمّدًا.نبضة عادية: لا شيء، وحدّ 5 ثوانٍ غير شامل" time="0.0032" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="بلا زمن يقظة: يبقى القياس بساعة الحائط" name="كاشف تجمّد الواجهة: السكون ليس تجمّدًا.بلا زمن يقظة: يبقى القياس بساعة الحائط" time="0.0028" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="النبضة تقيس بزمن اليقظة من QueryUnbiasedInterruptTime" name="كاشف تجمّد الواجهة: السكون ليس تجمّدًا.النبضة تقيس بزمن اليقظة من QueryUnbiasedInterruptTime" time="0.0088" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="set_backend_privilege.ps1: يغيّر مستوى التشغيل وحده" executed="True" result="Success" success="True" time="2.1628" asserts="0" description="set_backend_privilege.ps1: يغيّر مستوى التشغيل وحده">
+            <results>
+              <test-case description="يبدأ بـ BOM ويُحلَّل بلا أخطاء، وكذلك restart_agent.ps1" name="set_backend_privilege.ps1: يغيّر مستوى التشغيل وحده.يبدأ بـ BOM ويُحلَّل بلا أخطاء، وكذلك restart_agent.ps1" time="0.0095" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يضيف RunLevel حين يغيب، ويبدّله حين يوجد، في الاتجاهين" name="set_backend_privilege.ps1: يغيّر مستوى التشغيل وحده.يضيف RunLevel حين يغيب، ويبدّله حين يوجد، في الاتجاهين" time="0.0258" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="لا يمسّ الأمر ولا الوسائط ولا المشغّلات ولا الإعدادات" name="set_backend_privilege.ps1: يغيّر مستوى التشغيل وحده.لا يمسّ الأمر ولا الوسائط ولا المشغّلات ولا الإعدادات" time="0.0085" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يرفض تعريفًا بلا مبدأ واحد" name="set_backend_privilege.ps1: يغيّر مستوى التشغيل وحده.يرفض تعريفًا بلا مبدأ واحد" time="0.0134" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يشمل المهام الثلاث، ينسخ قبل التسجيل، يرفع نفسه بلا نافذة، ولا يضع الرمز في رابط" name="set_backend_privilege.ps1: يغيّر مستوى التشغيل وحده.يشمل المهام الثلاث، ينسخ قبل التسجيل، يرفع نفسه بلا نافذة، ولا يضع الرمز في رابط" time="0.0102" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="restart_agent.ps1 يوقف المهمتين، يرفع نفسه إن نجت العملية القديمة، ولا يدّعي نجاحًا بلا مستمع جديد" name="set_backend_privilege.ps1: يغيّر مستوى التشغيل وحده.restart_agent.ps1 يوقف المهمتين، يرفع نفسه إن نجت العملية القديمة، ولا يدّعي نجاحًا بلا مستمع جديد" time="0.0152" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="restart_widget.ps1: لا يدّعي إعادة تشغيل لم تحدث" executed="True" result="Success" success="True" time="2.1769" asserts="0" description="restart_widget.ps1: لا يدّعي إعادة تشغيل لم تحدث">
+            <results>
+              <test-case description="يبدأ بـ BOM ليُحلَّل نصّه العربي في Windows PowerShell 5 أيضًا" name="restart_widget.ps1: لا يدّعي إعادة تشغيل لم تحدث.يبدأ بـ BOM ليُحلَّل نصّه العربي في Windows PowerShell 5 أيضًا" time="0.0022" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يُحلَّل بلا أخطاء صياغة" name="restart_widget.ps1: لا يدّعي إعادة تشغيل لم تحدث.يُحلَّل بلا أخطاء صياغة" time="0.0024" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يرفع نفسه حين تكون مهمة الويدجت مرتفعة والجلسة عادية، بلا نافذة" name="restart_widget.ps1: لا يدّعي إعادة تشغيل لم تحدث.يرفع نفسه حين تكون مهمة الويدجت مرتفعة والجلسة عادية، بلا نافذة" time="0.002" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="لا يطبع النجاح إلا بعد ظهور عملية جديدة أو نجاح النسخة المرتفعة، ويخرج بـ1 عند الفشل" name="restart_widget.ps1: لا يدّعي إعادة تشغيل لم تحدث.لا يطبع النجاح إلا بعد ظهور عملية جديدة أو نجاح النسخة المرتفعة، ويخرج بـ1 عند الفشل" time="0.0029" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="تخطيط الويدجت عند الإقلاع: تباطؤ وقاطع تأرجح" executed="True" result="Success" success="True" time="2.2239" asserts="0" description="تخطيط الويدجت عند الإقلاع: تباطؤ وقاطع تأرجح">
+            <results>
+              <test-case description="القرار الأصلي دون تغيّر: عمودان تحت الأقصى من 1150 وطول المحتوى + 12، وإلا عمود واحد" name="تخطيط الويدجت عند الإقلاع: تباطؤ وقاطع تأرجح.القرار الأصلي دون تغيّر: عمودان تحت الأقصى من 1150 وطول المحتوى + 12، وإلا عمود واحد" time="0.0067" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="العودة من عمودين إلى عمود تحتاج هامشًا، فمنطقة العمل التي تتأرجح حول الحدّ لا تبدّل الوضع" name="تخطيط الويدجت عند الإقلاع: تباطؤ وقاطع تأرجح.العودة من عمودين إلى عمود تحتاج هامشًا، فمنطقة العمل التي تتأرجح حول الحدّ لا تبدّل الوضع" time="0.0047" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="قاطع التأرجح: يسمح بأقل من 4 تبديلات في 10 ثوانٍ ثم يمنع، ويستعيد بعد انقضاء النافذة" name="تخطيط الويدجت عند الإقلاع: تباطؤ وقاطع تأرجح.قاطع التأرجح: يسمح بأقل من 4 تبديلات في 10 ثوانٍ ثم يمنع، ويستعيد بعد انقضاء النافذة" time="0.0098" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="انتظار الشِّل قبل إظهار النافذة، وسجلّ البدء والخروج وتوقف الواجهة موجودة في المصدر" name="تخطيط الويدجت عند الإقلاع: تباطؤ وقاطع تأرجح.انتظار الشِّل قبل إظهار النافذة، وسجلّ البدء والخروج وتوقف الواجهة موجودة في المصدر" time="0.0224" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="سجلّ تبديلات التخطيط: أول تبديل لا يُسقط الويدجت" executed="True" result="Success" success="True" time="2.2501" asserts="0" description="سجلّ تبديلات التخطيط: أول تبديل لا يُسقط الويدجت">
+            <results>
+              <test-case description="القائمة الفارغة ($null) عند أول تبديل: لا استثناء، والناتج تبديل واحد" name="سجلّ تبديلات التخطيط: أول تبديل لا يُسقط الويدجت.القائمة الفارغة ($null) عند أول تبديل: لا استثناء، والناتج تبديل واحد" time="0.0089" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يُسقط التبديلات الأقدم من النافذة ويبقي الحديثة مع الحالي" name="سجلّ تبديلات التخطيط: أول تبديل لا يُسقط الويدجت.يُسقط التبديلات الأقدم من النافذة ويبقي الحديثة مع الحالي" time="0.0025" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="تتابع التبديلات كما في Set-RestoredLayout: 4 مسموحة ثم يمنع القاطع الخامس" name="سجلّ تبديلات التخطيط: أول تبديل لا يُسقط الويدجت.تتابع التبديلات كما في Set-RestoredLayout: 4 مسموحة ثم يمنع القاطع الخامس" time="0.0042" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="المصدر لا يطرح تاريخًا من عنصر غير مفحوص في مسار التبديل" name="سجلّ تبديلات التخطيط: أول تبديل لا يُسقط الويدجت.المصدر لا يطرح تاريخًا من عنصر غير مفحوص في مسار التبديل" time="0.0069" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="مسار تبديل التخطيط كما هو في Set-RestoredLayout (مقتطع من المصدر ومُنفَّذ)" executed="True" result="Success" success="True" time="2.2739" asserts="0" description="مسار تبديل التخطيط كما هو في Set-RestoredLayout (مقتطع من المصدر ومُنفَّذ)">
+            <results>
+              <test-case description="يعمل من حالة فارغة، يسجّل كل تبديل، ويجمّد الوضع بعد 4 تبديلات متتابعة" name="مسار تبديل التخطيط كما هو في Set-RestoredLayout (مقتطع من المصدر ومُنفَّذ).يعمل من حالة فارغة، يسجّل كل تبديل، ويجمّد الوضع بعد 4 تبديلات متتابعة" time="0.0203" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="حارس المعالج في الويدجت: زر «اخفض أولويتها»" executed="True" result="Success" success="True" time="2.3237" asserts="0" description="حارس المعالج في الويدجت: زر «اخفض أولويتها»">
+            <results>
+              <test-case description="الزر مسمّى لقارئ الشاشة، مخفيّ افتراضيًا، ويُعاد إلى المكدّس مع التنبيه في التخطيط المستعاد" name="حارس المعالج في الويدجت: زر «اخفض أولويتها».الزر مسمّى لقارئ الشاشة، مخفيّ افتراضيًا، ويُعاد إلى المكدّس مع التنبيه في التخطيط المستعاد" time="0.0114" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="الضغط يرسل اسم العملية المنبَّه إليها إلى /api/cpu-lower ويعرض ردّ الخادم" name="حارس المعالج في الويدجت: زر «اخفض أولويتها».الضغط يرسل اسم العملية المنبَّه إليها إلى /api/cpu-lower ويعرض ردّ الخادم" time="0.0069" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="منطق الإظهار كما في Update-Widget: يظهر لغير المحمي وغير المخفّض، ويختفي مع زوال التنبيه" name="حارس المعالج في الويدجت: زر «اخفض أولويتها».منطق الإظهار كما في Update-Widget: يظهر لغير المحمي وغير المخفّض، ويختفي مع زوال التنبيه" time="0.0272" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="تشغيل الويدجت الحقيقي (MW_SMOKE): widget.ps1 كله يعمل، يبدّل التخطيط، ويُغلق بلا fatal" executed="True" result="Success" success="True" time="10.0394" asserts="0" description="تشغيل الويدجت الحقيقي (MW_SMOKE): widget.ps1 كله يعمل، يبدّل التخطيط، ويُغلق بلا fatal">
+            <results>
+              <test-case description="يبدأ، يسجّل تبديلات التخطيط، يحدّث الواجهة من ثابت الاختبار، ثم يخرج «exit: user» برمز 0" name="تشغيل الويدجت الحقيقي (MW_SMOKE): widget.ps1 كله يعمل، يبدّل التخطيط، ويُغلق بلا fatal.يبدأ، يسجّل تبديلات التخطيط، يحدّث الواجهة من ثابت الاختبار، ثم يخرج «exit: user» برمز 0" time="7.7029" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="خارج وضع الاختبار لا يتغيّر شيء: القفل الأصلي، والشفافية من الإعداد، والاستطلاع يعمل" name="تشغيل الويدجت الحقيقي (MW_SMOKE): widget.ps1 كله يعمل، يبدّل التخطيط، ويُغلق بلا fatal.خارج وضع الاختبار لا يتغيّر شيء: القفل الأصلي، والشفافية من الإعداد، والاستطلاع يعمل" time="0.0094" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="مؤشر الشبكة في الويدجت (netAlert)" executed="True" result="Success" success="True" time="10.0618" asserts="0" description="مؤشر الشبكة في الويدجت (netAlert)">
+            <results>
+              <test-case description="النص مخفيّ افتراضيًا ويُعاد إلى المكدّس في التخطيط المستعاد" name="مؤشر الشبكة في الويدجت (netAlert).النص مخفيّ افتراضيًا ويُعاد إلى المكدّس في التخطيط المستعاد" time="0.0034" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يظهر بنصّ الخادم ولونه، ويختفي حين net فارغ" name="مؤشر الشبكة في الويدجت (netAlert).يظهر بنصّ الخادم ولونه، ويختفي حين net فارغ" time="0.0142" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="إنذار البطارية في الويدجت (battAlert)" executed="True" result="Success" success="True" time="10.0825" asserts="0" description="إنذار البطارية في الويدجت (battAlert)">
+            <results>
+              <test-case description="النص مخفيّ افتراضيًا، يُعلَن لقارئ الشاشة، ويُعاد إلى المكدّس في التخطيط المستعاد" name="إنذار البطارية في الويدجت (battAlert).النص مخفيّ افتراضيًا، يُعلَن لقارئ الشاشة، ويُعاد إلى المكدّس في التخطيط المستعاد" time="0.0038" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="منطق الإظهار كما في Update-Widget: تنبيه ثم خطر بإشعار واحد، ويختفي بزوال الإنذار" name="إنذار البطارية في الويدجت (battAlert).منطق الإظهار كما في Update-Widget: تنبيه ثم خطر بإشعار واحد، ويختفي بزوال الإنذار" time="0.0125" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+          <test-suite type="TestFixture" name="shellpaths.ps1: مسارات نافذة التطبيق المحمية (البند 1 من المجلس 19/11)" executed="True" result="Success" success="True" time="10.2097" asserts="0" description="shellpaths.ps1: مسارات نافذة التطبيق المحمية (البند 1 من المجلس 19/11)">
+            <results>
+              <test-case description="يقبل مجلدًا مالكه المسؤولون ولا يكتب فيه غير المسؤولين والنظام" name="shellpaths.ps1: مسارات نافذة التطبيق المحمية (البند 1 من المجلس 19/11).يقبل مجلدًا مالكه المسؤولون ولا يكتب فيه غير المسؤولين والنظام" time="0.0128" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يرفض مالكًا عاديًا أو كتابة لغير المسؤولين، ويقبل قراءة المستخدمين ورفضًا صريحًا" name="shellpaths.ps1: مسارات نافذة التطبيق المحمية (البند 1 من المجلس 19/11).يرفض مالكًا عاديًا أو كتابة لغير المسؤولين، ويقبل قراءة المستخدمين ورفضًا صريحًا" time="0.0067" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="المرتفع يأخذ المجلد المحمي وحده ولا ينسخ من Teams؛ وبلا مجلد سليم لا يستعمل شيئًا" name="shellpaths.ps1: مسارات نافذة التطبيق المحمية (البند 1 من المجلس 19/11).المرتفع يأخذ المجلد المحمي وحده ولا ينسخ من Teams؛ وبلا مجلد سليم لا يستعمل شيئًا" time="0.0747" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="العملية العادية تبقى على LOCALAPPDATA كما كانت" name="shellpaths.ps1: مسارات نافذة التطبيق المحمية (البند 1 من المجلس 19/11).العملية العادية تبقى على LOCALAPPDATA كما كانت" time="0.0154" asserts="0" success="True" result="Success" executed="True" />
+              <test-case description="يمسح متغيّرات WebView2 التي تغيّر الملف التنفيذي أو وسائطه" name="shellpaths.ps1: مسارات نافذة التطبيق المحمية (البند 1 من المجلس 19/11).يمسح متغيّرات WebView2 التي تغيّر الملف التنفيذي أو وسائطه" time="0.0045" asserts="0" success="True" result="Success" executed="True" />
+            </results>
+          </test-suite>
+        </results>
+      </test-suite>
+    </results>
+  </test-suite>
+</test-results>

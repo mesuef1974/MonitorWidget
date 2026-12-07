@@ -246,7 +246,7 @@ def collect(db):
 def snapshot(db):
     """GET /api/reliab: a database read, reused for TTL seconds."""
     with _lock:
-        if _cache["data"] is not None and time.time() - _cache["at"] < TTL:
+        if _cache["data"] is not None and 0 <= time.time() - _cache["at"] < TTL:   # مراجعة 07/12 البند 14: ختم في المستقبل (رجوع الساعة) يُعدّ منتهيًا
             return _cache["data"]
     d = collect(db)
     with _lock:

@@ -240,6 +240,22 @@ def _roles(app_dir=None, me=None):
             if path in cl:
                 roots[pid] = key
                 break
+    born = {}
+
+    def created(pid):
+        """وقت الإنشاء (FILETIME) أو None؛ مخزَّن للدورة."""
+        if pid not in born:
+            born[pid] = None
+            h = k.OpenProcess(QUERY_LIMITED, False, pid)
+            if h:
+                try:
+                    c, e, kt, ut = (ctypes.c_ulonglong() for _ in range(4))
+                    if k.GetProcessTimes(h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(kt), ctypes.byref(ut)):
+                        born[pid] = c.value
+                finally:
+                    k.CloseHandle(h)
+        return born[pid]
+
     out = {}
     for root, key in roots.items():
         seen, stack = set(), [root]
@@ -248,7 +264,10 @@ def _roles(app_dir=None, me=None):
             if p in seen or (p != root and p in roots):
                 continue
             seen.add(p)
-            stack.extend(kids.get(p, ()))
+            # مراجعة 07/12 البند 16: ويندوز لا يمسح ppid العملية التي مات أبوها، والأرقام يُعاد استعمالها؛ فالابن الحقيقي
+            # أُنشئ بعد أبيه. بلا هذا نُسبت شجرة explorer (أبوها userinit المنتهي) إلى دور أخذ رقمه فظهر «تجاوز الميزانية».
+            pb = created(p)
+            stack.extend(c for c in kids.get(p, ()) if pb is not None and (created(c) or 0) >= pb)
         for p in seen:
             h = k.OpenProcess(QUERY_LIMITED, False, p)
             if not h:

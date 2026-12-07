@@ -21,7 +21,8 @@ test('زر «تحرير الالتزام» يفتح خطة الالتزام في
   await page.waitForFunction(() => location.hash === '#/mem');
   await planFocused(page);
   const plan = page.locator('#commitPlan');
-  await expect(plan.locator('[data-gpupurge]')).toHaveCount(1);                                   // مشروع على كرت الشاشة: تفريغ النماذج
+  await expect(plan.locator('[data-gpupurge]')).toHaveCount(0);                                   // أداة الإملاء على كرت الشاشة لكن تفريغ النماذج لا يُخرج Whisper
+  await expect(plan.locator('a[href="#/procs"]')).toHaveCount(1);                                // فخطوتها الإغلاق من «العمليات»
   await expect(plan.locator('[data-dockerstop="demo-preview-a"][data-dockerpr="merged"]')).toHaveCount(1);   // حاويات طلب مدموج
   await expect(plan).toContainText('يحرّر نحو');
   await page.evaluate(() => { scrollTo(0, 0); document.activeElement?.blur(); });

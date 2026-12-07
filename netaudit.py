@@ -252,7 +252,7 @@ def post(route, body, invalidate=lambda: None):
     with _lock:
         if AUDIT["running"]:
             return 409, {"error": "net audit already running"}
-        if time.time() - _last["t"] < COOLDOWN_S:
+        if 0 <= time.time() - _last["t"] < COOLDOWN_S:   # مراجعة 07/12 البند 14: ختم في المستقبل (رجوع الساعة) يُعدّ منتهيًا
             return 429, {"error": "net audit cooldown"}
         AUDIT.update(running=True, err=None)
         _last["t"] = time.time()

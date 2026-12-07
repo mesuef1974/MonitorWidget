@@ -256,7 +256,7 @@ _mini = {"t": 0.0, "v": None}
 def mini():
     """حقل net في /api/mini (يُطلب كل 2 ث): مخزّن MINI_TTL ثانية، وقراءة صف واحد بالمفتاح."""
     now = time.time()
-    if now - _mini["t"] < MINI_TTL:
+    if 0 <= now - _mini["t"] < MINI_TTL:   # مراجعة 07/12 البند 14: ختم في المستقبل (رجوع الساعة) يُعدّ منتهيًا
         return _mini["v"]
     try:
         with db.ro() as c:

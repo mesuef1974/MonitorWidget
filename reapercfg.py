@@ -6,6 +6,7 @@
 يدمجها بالترتيب نفسه. الخادم غير المرتفع (التطوير) يكتب في الأصل كما كان.
 """
 import contextlib
+import copy
 import os
 
 import atomic_json
@@ -43,17 +44,19 @@ def merged(base, override_path=None):
 
 @contextlib.contextmanager
 def edit():
-    """`with edit() as r:` قاموس reaper الفعّال للتعديل. المرتفع: يُحفظ في OVERRIDE (يُبذر من الأصل أول مرة)؛ وإلا في الأصل."""
+    """`with edit() as r:` قاموس reaper الفعّال للتعديل. المرتفع: يُحفظ في OVERRIDE ما يخالف الأصل وحده؛ وإلا في الأصل."""
     if not secure.is_admin():
         with cfgjson.edit_json(MCCFG) as (_bom, cfg):
             yield cfg.setdefault("reaper", {})
         return
+    # مراجعة 07/12 البند 15: لا بذر للمفاتيح كلها. OVERRIDE يحمل ما يخالف الأصل وحده؛ كان يُبذر بالثلاثة من أول تعديل
+    # (الدقائق مثلًا)، وCommon.ps1 يستبدل protect كاملة، فتُتجاهل بعدها أي عملية يضيفها المالك يدويًّا إلى الأصل.
     os.makedirs(os.path.dirname(OVERRIDE), exist_ok=True)
     if not os.path.isfile(OVERRIDE):
-        base = (_read(MCCFG).get("reaper") or {})
-        atomic_json.write(OVERRIDE, False, {k: base[k] for k in KEYS if k in base and _valid(k, base[k])})
+        atomic_json.write(OVERRIDE, False, {})
+    base = _read(MCCFG).get("reaper") or {}
     with cfgjson.edit_json(OVERRIDE) as (_bom, ovr):
-        view = merged((_read(MCCFG).get("reaper") or {}), OVERRIDE)
+        view = merged(copy.deepcopy(base), OVERRIDE)   # نسخة عميقة: تعديل protect في مكانه لا يمسّ base المقارَن به
         yield view
         ovr.clear()
-        ovr.update({k: view[k] for k in KEYS if k in view and _valid(k, view[k])})
+        ovr.update({k: view[k] for k in KEYS if k in view and _valid(k, view[k]) and view[k] != base.get(k)})

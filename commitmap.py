@@ -122,6 +122,11 @@ def assign(rows, rules, depth=6):
     return out
 
 
+# عمليات يفرّغها gpupurge (نماذج LM Studio وOllama)؛ زر «فرّغ النماذج» لمشروع فيه إحداها وحده (مراجعة 07/12 البند 19:
+# كان يظهر لكل مشروع على كرت الشاشة، ومشروع PyTorch مثلًا لا يتغيّر التزامه بالتفريغ)
+UNLOADABLE = re.compile(r"^(lm ?studio|lms|llama[-_ ]?server|ollama)", re.I)
+
+
 def is_idle(row):
     """حجز كبير لا تستعمله العملية الآن: التزامها ≥ IDLE_MIN_MB و≥ IDLE_RATIO أضعاف مجموعة عملها."""
     c, ws = float(row.get("commitMB") or 0), float(row.get("wsMB") or 0)
@@ -135,13 +140,14 @@ def group(rows, owner, rules, gpu=frozenset(), containers=(), top=5):
     acc = {}
     for r in rows:
         pid = r["pid"]
-        g = acc.setdefault(owner.get(pid, OTHER["id"]), {"commitMB": 0.0, "wsMB": 0.0, "freeMB": 0.0, "procs": [], "gpu": False})
+        g = acc.setdefault(owner.get(pid, OTHER["id"]), {"commitMB": 0.0, "wsMB": 0.0, "freeMB": 0.0, "procs": [], "gpu": False, "unloadable": False})
         idle, on_gpu = is_idle(r), pid in gpu
         g["commitMB"] += float(r.get("commitMB") or 0)
         g["wsMB"] += float(r.get("wsMB") or 0)
         if idle or on_gpu:
             g["freeMB"] += float(r.get("commitMB") or 0)
         g["gpu"] = g["gpu"] or on_gpu
+        g["unloadable"] = g["unloadable"] or bool(on_gpu and UNLOADABLE.match(str(r.get("name") or "")))
         g["procs"].append({"pid": pid, "name": str(r.get("name") or ""), "commitMB": int(round(float(r.get("commitMB") or 0))),
                            "wsMB": int(round(float(r.get("wsMB") or 0))), "idle": idle, "gpu": on_gpu})
     cont = {}
@@ -156,7 +162,7 @@ def group(rows, owner, rules, gpu=frozenset(), containers=(), top=5):
         m = meta.get(pid_, {"id": pid_, "name": pid_})
         procs = sorted(g["procs"], key=lambda p: (-p["commitMB"], p["name"].lower(), p["pid"]))
         out.append({"id": pid_, "name": m["name"], "note": m.get("note", ""), "keep": bool(m.get("keep")), "commitMB": int(round(g["commitMB"])), "wsMB": int(round(g["wsMB"])),
-                    "freeMB": int(round(g["freeMB"])), "gpu": g["gpu"], "count": len(procs), "procs": procs[:top],
+                    "freeMB": int(round(g["freeMB"])), "gpu": g["gpu"], "unloadable": g.get("unloadable", False), "count": len(procs), "procs": procs[:top],
                     "containers": {"count": cont.get(pid_, {}).get("count", 0), "memMB": int(round(cont.get(pid_, {}).get("memMB", 0)))}})
     return sorted(out, key=lambda p: (p["id"] == OTHER["id"], -p["commitMB"], p["name"]))
 
@@ -363,14 +369,21 @@ def _docker_via_probe():
     code, _ = _run([SCHTASKS, "/run", "/tn", PROBE_TASK], timeout=15)
     if code != 0:
         return {"state": "unavailable", "why": "مهمة القراءة المحدودة غير مسجّلة؛ أعد النشر المحمي"}
-    deadline = t0 + PROBE_WAIT_S
-    while time.time() < deadline:
+    m0 = time.monotonic()   # المهلة بساعة رتيبة: رجوع الساعة لا يطيلها (مراجعة 07/12 البند 14)
+    while time.monotonic() - m0 < PROBE_WAIT_S:
         got = _read_probe()
         if got and got[1] >= t0 - 1:
             return got[0]
         time.sleep(1)
     got = _read_probe()
-    return got[0] if got else {"state": "unavailable", "why": "لم تُجب مهمة القراءة المحدودة"}
+    # مراجعة 07/12 البند 22: لقطة أقدم من ضعفي DOCKER_TTL لا تُعرض حاليةً (المهمة معطّلة أو نسختها السابقة عالقة)،
+    # وcompose_stop يعمل على أسماء هذه اللقطة
+    age = time.time() - got[1] if got else None
+    if got and age is not None and 0 <= age <= 2 * DOCKER_TTL:
+        return got[0]
+    if got:
+        return {"state": "unavailable", "why": "آخر قراءة لمهمة القراءة المحدودة قديمة (قبل %d دقيقة)" % max(0, int(age // 60))}
+    return {"state": "unavailable", "why": "لم تُجب مهمة القراءة المحدودة"}
 
 
 def _docker(rules):
@@ -404,9 +417,9 @@ def probe_main():
 def _refresh(rules):
     try:
         now = time.time()
-        if now - _state["gpu"][0] > GPU_TTL:
+        if not 0 <= now - _state["gpu"][0] <= GPU_TTL:   # مراجعة 07/12 البند 14: ختم في المستقبل (رجوع الساعة) يُعدّ منتهيًا
             _state["gpu"] = (time.time(), _gpu_pids())
-        if now - _state["docker"][0] > DOCKER_TTL:
+        if not 0 <= now - _state["docker"][0] <= DOCKER_TTL:
             _state["docker"] = (time.time(), _docker(rules))
     except Exception:   # خيط خلفي: لا يُسقط الخادم، والعلامة busy تُرفع في finally
         _state["docker"] = (time.time(), {"state": "unavailable", "why": "تعذّرت القراءة"})
@@ -418,7 +431,7 @@ def _refresh(rules):
 def _kick(rules):
     """يُطلق الجامع الخلفي إن تقادمت نتيجة ولم يكن يعمل؛ لا ينتظره."""
     now = time.time()
-    stale = now - _state["gpu"][0] > GPU_TTL or now - _state["docker"][0] > DOCKER_TTL
+    stale = not 0 <= now - _state["gpu"][0] <= GPU_TTL or not 0 <= now - _state["docker"][0] <= DOCKER_TTL
     with _lock:
         if not stale or _state["busy"]:
             return

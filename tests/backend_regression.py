@@ -1053,7 +1053,7 @@ class SettingsRoutes(unittest.TestCase):
             self.assertEqual(self.invalidated, ["/api/reaper"])
 
     def test_elevated_server_never_writes_user_config(self):
-        """البند 7 من المجلس 19/11: المرتفع يكتب التعديلات في الملف المحمي (يُبذر من الأصل) ولا يمسّ machinecare.config.json."""
+        """البند 7 من المجلس 19/11: المرتفع يكتب ما يخالف الأصل في الملف المحمي ولا يمسّ machinecare.config.json."""
         with tempfile.TemporaryDirectory(prefix="mw_backend_", dir=ROOT / "tests") as d:
             cfg = Path(d) / "machinecare.config.json"
             original = json.dumps({"reaper": {"mode": "auto", "killBareClaudeShells": False, "protect": ["old\\.exe"], "bareClaudeShellMinutes": 240}})
@@ -1073,6 +1073,11 @@ class SettingsRoutes(unittest.TestCase):
             ovr.write_text(json.dumps({"bareClaudeShellMinutes": 5, "protect": "x", "mode": "apply"}), encoding="utf-8")
             with patch.object(rc, "OVERRIDE", str(ovr)):
                 self.assertEqual(rc.merged({"mode": "auto", "bareClaudeShellMinutes": 240}), {"mode": "auto", "bareClaudeShellMinutes": 240})
+            # مراجعة 07/12 البند 15: تعديل الدقائق وحده لا يبذر protect، فإضافة المالك اليدوية إلى الأصل تبقى فعّالة
+            ovr.unlink()
+            with patch.object(rc, "MCCFG", str(cfg)), patch.object(rc, "OVERRIDE", str(ovr)), patch.object(rc.cfgjson, "ROOT", d), patch.object(rc.secure, "is_admin", return_value=True):
+                self.post("/api/reaper-set", {"key": "bareClaudeShellMinutes", "value": 120})
+            self.assertEqual(json.loads(ovr.read_text(encoding="utf-8")), {"bareClaudeShellMinutes": 120})
 
 
 class ReadRoutes(unittest.TestCase):

@@ -268,7 +268,7 @@ def sample_job():
     s = summarize(now, parsed, _names() if total >= NAME_AT else None)
     with _ring_lock:
         _ring.append(s)
-        while _ring and _ring[0]["ts"] < now - RING_S:
+        while _ring and not 0 <= now - _ring[0]["ts"] <= RING_S:   # مراجعة 07/12 البند 14: ختم في المستقبل (رجوع الساعة) يُعدّ منتهيًا
             _ring.popleft()
     return f"{total} اتصال"
 

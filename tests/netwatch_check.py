@@ -22,11 +22,41 @@ db.add_event = lambda *a: EVENTS.append(a)
 import netwatch as nw  # noqa: E402
 
 nw.netextra.probe_portal = lambda: ("ok", None)   # الدفعة د: لا طلب HTTP حقيقي من job()
+REAL_WIFI = nw.wifi   # يُستبدل في اختبار الدورة الكاملة
 
 WIFI = {"iface": "Card", "ssid": "Home", "bssid": "02:00:00:00:00:01", "phy": "802.11ac", "gen": "WiFi 5", "signal": 80, "rssi": -55,
         "rxMbps": 866.7, "txMbps": 866.7, "channel": 36, "freqMHz": 5180, "band": "5 GHz", "auth": "WPA2-Personal", "cipher": "CCMP", "weak": False}
 PA = {"index": 7, "name": "Wi-Fi", "desc": "Card", "type": "واي فاي", "up": True, "ipv4": ["192.168.1.5"], "ipv6": [], "gateway": ["192.168.1.1"],
       "dns": ["192.168.1.1"], "metric": 35, "linkMbps": 866.7}
+
+
+class WlanHandle(unittest.TestCase):
+    def test_stale_handle_is_reopened_once(self):
+        # مراجعة 07/12 البند 13: بعد إعادة تشغيل Wlansvc يُرجع WlanEnumInterfaces خطأ RPC؛ يُغلق المقبض ويُفتح جديد
+        calls = {"open": 0, "close": 0, "enum": []}
+
+        class Dll:
+            def WlanOpenHandle(self, *a):
+                calls["open"] += 1
+                return 0
+
+            def WlanCloseHandle(self, *a):
+                calls["close"] += 1
+                return 0
+
+            def WlanEnumInterfaces(self, h, _r, _lst):
+                calls["enum"].append(calls["open"])
+                return 1717 if calls["open"] == 1 else 0   # المقبض الأول باطل، والجديد سليم بلا بطاقات (lst فارغ)
+        saved = dict(nw._wlan)
+        nw._wlan.update(h=None, dll=None)
+        orig = ctypes.WinDLL
+        ctypes.WinDLL = lambda name: Dll()
+        try:
+            self.assertIsNone(REAL_WIFI())
+        finally:
+            ctypes.WinDLL = orig
+            nw._wlan.clear(); nw._wlan.update(saved)
+        self.assertEqual((calls["open"], calls["close"], calls["enum"]), (2, 1, [1, 2]))
 
 
 class Structs(unittest.TestCase):
