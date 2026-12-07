@@ -136,15 +136,25 @@ def run_once():
     if bad and bad != _LAST_BAD["v"]:
         import db
         detail = " | ".join(f"{i['label']}: {i['text']}" for i in items if i["level"] == "warn")
-        db.add_event(st["ts"], "updates", "warn", f"مهام تحديث معطّلة أو مفقودة ({len(bad)})", detail[:1000])
+        try:
+            db.add_event(st["ts"], "updates", "warn", f"مهام تحديث معطّلة أو مفقودة ({len(bad)})", detail[:1000])
+        except Exception:   # noqa: BLE001 (القاعدة مشغولة: لا يُحفظ bad فيُعاد التنبيه في الدورة التالية)
+            import errlog
+            errlog.swallowed()
+            return st
     _LAST_BAD["v"] = bad
     return st
 
 
 def watch():
+    """لا يموت الخيط بخطأ واحد (مراجعة 07/12 البند 7: webboot يطلقه مرة بلا إعادة تشغيل)."""
     time.sleep(DELAY_S)
     while True:
-        run_once()
+        try:
+            run_once()
+        except Exception:   # noqa: BLE001
+            import errlog
+            errlog.swallowed()
         time.sleep(INTERVAL_S)
 
 

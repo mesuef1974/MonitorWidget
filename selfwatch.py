@@ -49,25 +49,21 @@ def _worse(a, b):
 
 
 # ------------------------------------------------------------------ نقية
-ORPHAN_AFTER = 86400     # صفّ تأخّر موعده يومًا والوكيل حيّ: جامع أُزيل من الوكيل (trimwatch وtrim) لا جامع متوقف
 HB_FRESH = 300           # نبضة الوكيل كل 15 ث
 
 
 def collectors(jobs, now, hb_age=None):
-    """[{name, ageS, intervalS, overdueS, level, why}] من صفوف جدول jobs، أو بلا الصفوف اليتيمة.
+    """[{name, ageS, intervalS, overdueS, level, why}] من صفوف جدول jobs.
     الحكم بالموعد التالي لا بعمر آخر تشغيل: الوكيل يؤجّل الجامع عند كل إعادة تشغيل (delay)، فعمر آخر تشغيل يطول
     بلا خلل. متأخر إن تجاوز next_run بأكثر من ضعفي فاصله و10 دقائق (هامش mwsched.future_slack)، أو عالق، أو آخر
-    تشغيل انتهى بخطأ. إن كان الوكيل حيًّا (hb_age < HB_FRESH) فما تأخّر موعده أكثر من ORPHAN_AFTER صفّ يتيم يُتجاوز؛
-    وإن كان الوكيل متوقفًا فكل تأخر يُعدّ."""
+    تشغيل انتهى بخطأ. لا إخفاء بعمر التأخر (مراجعة 07/12 البند 8: جامع فشل تسجيله كان يختفي بعد يوم فيظهر المرصد سليمًا)؛
+    صفوف الجوامع المُزالة يحذفها mwsched.boot_cleanup عند إقلاع الوكيل. hb_age باقٍ في التوقيع للمستدعين."""
     out = []
-    alive = hb_age is not None and hb_age < HB_FRESH
     for j in jobs:
         iv = int(j.get("interval_s") or 0)
         start, end, nxt = j.get("last_start"), j.get("last_end"), j.get("next_run")
         age = now - end if end else None
         over = now - nxt if nxt else None
-        if alive and over is not None and over > ORPHAN_AFTER and not (start and (not end or end < start)):
-            continue
         lvl, why = "ok", None
         if start and (not end or end < start) and now - start > (j.get("timeout_s") or 600):
             lvl, why = "bad", f"عالق منذ {_dur(now - start)}"
@@ -293,19 +289,13 @@ def _log_lines(root=None):
 
 _logcache = {}
 _lock = threading.Lock()
-_state = {"t": 0.0, "v": None, "cpu": None, "cpuT": 0.0, "streak": 0, "lastEvent": 0.0, "ext": None, "extT": 0.0}
+_state = {"t": 0.0, "v": None, "cpu": None, "cpuT": 0.0, "streak": 0, "lastEvent": 0.0}
 
 
 def _external(now):
     import health_score
     import infra
-    if _state["ext"] is None or now - _state["extT"] > EXT_TTL:
-        try:
-            ext = infra.external_backup_state()
-        except Exception as e:
-            ext = {"error": str(e)[:80]}
-        _state.update(ext=ext, extT=now)
-    ext = _state["ext"]
+    ext = infra.external_backup_cached(EXT_TTL)   # التخزين المشترك مع health.score (مراجعة 07/12 البند 6)
     if not ext:
         return {"key": "backup", "label": "النسخة الخارجية", "level": "warn", "text": "لا مجلد نسخ خارجي مضبوط", "value": None}
     why = health_score.external_problem(ext, now)

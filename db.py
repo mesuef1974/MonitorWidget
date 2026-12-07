@@ -130,7 +130,10 @@ def maint():
 
 
 def _meta_get(k, d=None):
-    r = conn().execute("SELECT value FROM meta WHERE key=?", (k,)).fetchone()
+    # القفل هنا لا عند المستدعين (RLock فيُعاد دخوله): battwatch وcpuwatch وcpuprio وsnapshot وwidgetwatch كانت تقرأ
+    # الاتصال المشترك بلا قفل (مراجعة 07/12 البند 18: 8 InterfaceError)
+    with _lock:
+        r = conn().execute("SELECT value FROM meta WHERE key=?", (k,)).fetchone()
     return r[0] if r else d
 
 

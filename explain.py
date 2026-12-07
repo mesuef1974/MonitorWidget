@@ -183,9 +183,14 @@ ERR_SYSTEM = (
 _HEAD = re.compile(r"^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}):\d{2},\d+ ")
 
 
+_LEVEL = re.compile(r"^(?:DEBUG|INFO|WARNING|ERROR|CRITICAL) ")
+
+
 def _entries(root):
+    """رؤوس السجلّين: monitor.log (errlog حين يُستورد أولًا) وlogs/server.log (مسجّل «monitor» نفسه حين يسبقه infra،
+    وهو حال الخادم والوكيل؛ مراجعة 07/12 البند 5: monitor.log متوقف منذ 19/11 فكانت اللوحة عمياء). مرتبة زمنيًّا."""
     out = []
-    for name in ("monitor.log.1", "monitor.log"):   # older first
+    for name in ("monitor.log.1", "monitor.log", os.path.join("logs", "server.log.1"), os.path.join("logs", "server.log")):
         try:
             with open(os.path.join(root, name), encoding="utf-8", errors="replace") as fh:
                 lines = fh.read().splitlines()
@@ -197,11 +202,12 @@ def _entries(root):
             if m:
                 if cur:
                     out.append(cur)
-                cur = {"date": m.group(1), "time": m.group(2), "body": [ln[m.end():]]}
+                cur = {"date": m.group(1), "time": m.group(2), "body": [_LEVEL.sub("", ln[m.end():], count=1)]}
             elif cur is not None:
                 cur["body"].append(ln)
         if cur:
             out.append(cur)
+    out.sort(key=lambda e: (e["date"], e["time"]))   # ثابت: ترتيب الملف يبقى داخل الدقيقة الواحدة
     return out
 
 
@@ -229,7 +235,7 @@ def _parse(e, mine):
             "date": e["date"], "time": e["time"]}
 
 
-ERR_FRESH_HOURS = 72  # خطأ لم يتكرر منذ أكثر من هذا يُعدّ منتهيًا فيُخفى من اللوحة (يبقى في monitor.log)
+ERR_FRESH_HOURS = 72  # خطأ لم يتكرر منذ أكثر من هذا يُعدّ منتهيًا فيُخفى من اللوحة (يبقى في السجل)
 
 
 def _age_hours(g, now):
@@ -240,7 +246,7 @@ def _age_hours(g, now):
 
 
 def errors(metrics, root, budget=4, now=None):
-    """Explain the distinct errors in monitor.log seen within ERR_FRESH_HOURS. Each is explained once and cached on disk."""
+    """Explain the distinct errors in monitor.log and logs/server.log seen within ERR_FRESH_HOURS. Each is explained once and cached on disk."""
     mine = {f for f in os.listdir(root) if f.endswith(".py")}
     now = now or datetime.now()
     groups = {}
@@ -251,12 +257,12 @@ def errors(metrics, root, budget=4, now=None):
             g["n"] += 1
             g["date"], g["time"] = r["date"], r["time"]
     if not groups:
-        return {"ok": True, "text": "لا أخطاء مسجّلة في monitor.log. هذا هو المطلوب."}
+        return {"ok": True, "text": "لا أخطاء مسجّلة في سجلات المرصد. هذا هو المطلوب."}
     for g in groups.values():
         g["age"] = _age_hours(g, now)
     stale = sum(1 for g in groups.values() if g["age"] is not None and g["age"] >= ERR_FRESH_HOURS)
     groups = {k: g for k, g in groups.items() if g["age"] is None or g["age"] < ERR_FRESH_HOURS}
-    hidden = "أُخفي %d نوعًا أقدم لم يتكرر منذ أكثر من %d أيام (باقية في monitor.log)." % (stale, ERR_FRESH_HOURS // 24) if stale else ""
+    hidden = "أُخفي %d نوعًا أقدم لم يتكرر منذ أكثر من %d أيام (باقية في السجل)." % (stale, ERR_FRESH_HOURS // 24) if stale else ""
     if not groups:
         return {"ok": True, "text": "لا أخطاء خلال آخر %d أيام. هذا هو المطلوب.%s" % (ERR_FRESH_HOURS // 24, "\n\n" + hidden if hidden else "")}
     cpath = os.path.join(root, "explain_cache.json")

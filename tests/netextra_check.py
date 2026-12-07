@@ -101,15 +101,19 @@ class Portal(unittest.TestCase):
         self.assertFalse(nx.should_probe({"key": "Home|1", "ts": 0}, "Home|1", True, True, 1000))   # الشبكة نفسها وسليمة
         self.assertTrue(nx.should_probe({"key": "Home|1", "ts": 0}, "Home|1", True, False, 1000))   # DNS يجيب والـ ping لا
         self.assertFalse(nx.should_probe({"key": "Home|1", "ts": 900}, "Cafe|2", True, True, 1000))  # حدّ أدنى بين فحصين
+        self.assertTrue(nx.should_probe({"key": "Cafe|2", "ts": 0, "state": "portal"}, "Cafe|2", True, True, 1000))  # البوابة تُراجَع
+        self.assertTrue(nx.should_probe({"key": "Home|1", "ts": 5000}, "Cafe|2", True, True, 1000))  # ختم في المستقبل: رجوع الساعة
 
     def test_events_once_per_transition(self):
         EVENTS.clear()
         db.set_json(nx.K_PORTAL, None)
         nx.check_portal("Cafe|10.0.0.1", True, False, 1000, probe=lambda: ("portal", "http://login"))
         nx.check_portal("Cafe|10.0.0.1", True, False, 1100, probe=lambda: ("ok", None))     # داخل الحدّ الأدنى: لا فحص
-        nx.check_portal("Cafe|10.0.0.1", True, True, 1400, probe=lambda: ("ok", None))      # سليم ولم تتغير الشبكة: لا فحص
         self.assertEqual(db.get_json(nx.K_PORTAL)["state"], "portal")
-        nx.check_portal("Cafe|10.0.0.1", True, False, 1700, probe=lambda: ("ok", None))
+        # بعد الدخول ينجح الإنترنت: ما دامت الحالة portal يُعاد الفحص فيزول التحذير (مراجعة 07/12 البند 2)
+        nx.check_portal("Cafe|10.0.0.1", True, True, 1400, probe=lambda: ("ok", None))
+        self.assertEqual(db.get_json(nx.K_PORTAL)["state"], "ok")
+        nx.check_portal("Cafe|10.0.0.1", True, True, 1800, probe=lambda: ("ok", None))      # سليم ولم تتغير الشبكة: لا فحص ولا حدث
         self.assertEqual([e[3] for e in EVENTS], ["الشبكة تطلب تسجيل الدخول", "اكتمل الدخول إلى الشبكة"])
         self.assertEqual(nx.portal_state()["network"], "Cafe")
 

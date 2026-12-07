@@ -51,8 +51,10 @@ _prev_cpu = {}
 def _scan():
     import ctypes
     from ctypes import wintypes
-    k = ctypes.windll.kernel32
-    ps = ctypes.windll.psapi
+    # مكتبتان خاصتان لا ctypes.windll المشتركة: GetProcessTimes هنا بمؤشرات عامة، وcommitinfo وprocclose يضبطانها
+    # بـ POINTER(c_ulonglong) على المشتركة فكان آخر من يضبط يكسر الآخر (149 ArgumentError، مراجعة 07/12 البند 1)
+    k = ctypes.WinDLL("kernel32")
+    ps = ctypes.WinDLL("psapi")
 
     class PMC(ctypes.Structure):
         _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD), ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),

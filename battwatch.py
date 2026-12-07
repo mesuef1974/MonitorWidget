@@ -73,7 +73,7 @@ def mini():
 def _load():
     import db
     try:
-        v = json.loads(db._meta_get(KEY) or "null")
+        v = json.loads(db._meta_get(KEY) or "null")   # _meta_get تأخذ db._lock (مراجعة 07/12 البند 18)
         return v if isinstance(v, dict) else None
     except ValueError:
         return None

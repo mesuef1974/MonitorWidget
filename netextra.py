@@ -133,10 +133,13 @@ def probe_portal(timeout=3.0):
 
 
 def should_probe(st, key, dns_ok, inet_ok, now):
-    """فحص عند تغيّر الشبكة أو الراوتر، أو حين يجيب DNS والإنترنت صامت؛ وبحدّ أدنى PORTAL_EVERY_S بين فحصين."""
-    if now - (st or {}).get("ts", 0) < PORTAL_EVERY_S:
+    """فحص عند تغيّر الشبكة أو الراوتر، أو حين يجيب DNS والإنترنت صامت، أو ما دامت الشبكة نفسها «portal» (بعد الدخول
+    ينجح الإنترنت فلا يُعاد الفحص بغير هذا ويبقى التحذير؛ مراجعة 07/12 البند 2)؛ وبحدّ أدنى PORTAL_EVERY_S بين فحصين.
+    ختم في المستقبل (رجوع الساعة) يُعدّ منتهيًا لا مانعًا."""
+    st = st or {}
+    if 0 <= now - st.get("ts", 0) < PORTAL_EVERY_S:
         return False
-    return (st or {}).get("key") != key or (dns_ok and not inet_ok)
+    return st.get("key") != key or (dns_ok and not inet_ok) or st.get("state") == "portal"
 
 
 def check_portal(key, dns_ok, inet_ok, now, probe=None):

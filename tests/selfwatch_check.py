@@ -35,11 +35,10 @@ class Collectors(unittest.TestCase):
         self.assertEqual(r["level"], "bad")
         self.assertIn("ساعة", r["why"])
 
-    def test_orphan_row_skipped_only_while_agent_alive(self):
-        # trimwatch أُزيل من الوكيل وبقي صفّه: موعده متأخر 11 يومًا
-        self.assertIsNone(self.job(next_run=NOW - 11 * 86400))
-        self.assertEqual(self.job(hb=None, next_run=NOW - 11 * 86400)["level"], "bad")    # لا نبضة: كل تأخر يُعدّ
-        self.assertEqual(self.job(hb=3600, next_run=NOW - 2 * 86400)["level"], "bad")    # وكيل متوقف
+    def test_long_overdue_is_not_hidden(self):
+        # مراجعة 07/12 البند 8: جامع متأخر يومًا والوكيل حيّ لم يُسجَّل؛ يبقى ظاهرًا (الصفوف المُزالة يحذفها boot_cleanup)
+        self.assertEqual(self.job(next_run=NOW - 11 * 86400)["level"], "bad")
+        self.assertEqual(self.job(hb=None, next_run=NOW - 11 * 86400)["level"], "bad")
 
     def test_stuck_and_error(self):
         r = self.job(last_start=NOW - 1000, last_end=NOW - 2000, next_run=NOW - 2 * 86400)   # العالق لا يُتجاوز يتيمًا
