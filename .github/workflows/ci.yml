@@ -97,6 +97,7 @@ jobs:
           python -X utf8 -B tests/db_ops_regressions.py
           python -X utf8 -B tests/quarantine_regression.py
           python -X utf8 -B tests/space_safety_check.py
+          python -X utf8 -B tests/cleanup_gaps_check.py
           python -X utf8 -B tests/data_safety_check.py
           python -X utf8 -B tests/winold_task_check.py
           python -X utf8 -B tests/elevated_clean_task_check.py

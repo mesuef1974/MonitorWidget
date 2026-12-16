@@ -198,6 +198,9 @@ def _space(route, body):
     if act == "report":
         import extras
         return 200, {"ok": extras.report_start()}
+    if act == "idle":   # فحص المجلدات الخاملة: قراءة فقط، في الخلفية
+        import idledirs
+        return 200, {"ok": idledirs.start()}
     if act == "elevated":
         return 200, {"ok": space.set_elevated(kind, bool(body.get("on")))}
     if act in ("cleanall", "clean"):
