@@ -81,7 +81,8 @@ def _widget_process_matches(process):
 def widget_stop():
     # Query only PowerShell hosts; process command lines stay in memory and are
     # never logged. No filesystem path or untrusted string is interpolated into PS.
-    query = "$ErrorActionPreference='Stop'; $rows=@(Get-CimInstance Win32_Process -Filter \"Name = 'pwsh.exe' OR Name = 'powershell.exe'\" | Select-Object Name,ProcessId,CommandLine,@{n='CreationTicks';e={$_.CreationDate.ToUniversalTime().Ticks.ToString()}}); ConvertTo-Json -InputObject $rows -Compress"
+    # UTF-8 صراحةً: ترميز الوحدة الافتراضي (OEM) يُفسد JSON حين تحمل أي عملية PowerShell أخرى نصًّا عربيًّا في سطر أوامرها.
+    query = "$ErrorActionPreference='Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $rows=@(Get-CimInstance Win32_Process -Filter \"Name = 'pwsh.exe' OR Name = 'powershell.exe'\" | Select-Object Name,ProcessId,CommandLine,@{n='CreationTicks';e={$_.CreationDate.ToUniversalTime().Ticks.ToString()}}); ConvertTo-Json -InputObject $rows -Compress"
     result = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-Command", pssafe.wrap(query)], capture_output=True, timeout=sched.remaining_timeout(20), creationflags=CNW)
     if result.returncode != 0:
         raise RuntimeError("widget process query failed")
