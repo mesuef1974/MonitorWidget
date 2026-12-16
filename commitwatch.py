@@ -69,7 +69,7 @@ def emit(spikes, now, last, add_event, project_of, cooldown=COOLDOWN_S, sev="war
     for s in spikes:
         key = (sev, s["name"])   # معلومةٌ سُجّلت والالتزام منخفض لا تُسكت تنبيهًا بعد اقترابه من الحدّ
         prev = last.get(key)
-        if prev is not None and now - prev < cooldown:
+        if prev is not None and 0 <= now - prev < cooldown:   # ساعة رجعت إلى الوراء لا تُسكت الاسم
             continue
         last[key] = int(now)
         proj = project_of(s["pid"]) or "غير مصنّف"
