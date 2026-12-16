@@ -858,3 +858,31 @@ Describe 'shellpaths.ps1: مسارات نافذة التطبيق المحمية 
         $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS | Should -BeNullOrEmpty
     }
 }
+
+Describe 'تأمين مجلد Nahimic (harden_ownership.ps1)' {
+    BeforeAll {
+        $tk = $null; $er = $null
+        $hAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:widgetRepoRoot 'harden_ownership.ps1'), [ref]$tk, [ref]$er)
+        if ($er.Count) { throw ($er.Message -join '; ') }
+        $hFn = $hAst.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-PackagesReadOnlyAcl' }, $true)
+        . ([scriptblock]::Create($hFn.Extent.Text))
+        function PkgRights([string]$p) {
+            @((Get-Acl -LiteralPath $p).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | Where-Object { $_.IdentityReference.Value -eq 'S-1-15-2-1' } | ForEach-Object { [int]$_.FileSystemRights })
+        }
+    }
+    It 'يخفض حزم التطبيقات إلى قراءة وتنفيذ ويرثها الملف، ولا يمسّ غيرها، ولا يعمل مرتين' {
+        $d = Join-Path $TestDrive 'nah'
+        New-Item -ItemType Directory -Path $d | Out-Null
+        & icacls.exe $d /grant '*S-1-15-2-1:(F)' '*S-1-15-2-1:(OI)(CI)(IO)(F)' '*S-1-5-32-545:(OI)(CI)(RX)' /Q | Out-Null
+        $f = Join-Path $d 'x.dll'; Set-Content -LiteralPath $f -Value 'x'
+        @(PkgRights $f | Where-Object { $_ -band 2 }).Count | Should -BeGreaterThan 0
+        $others = { @((Get-Acl -LiteralPath $d).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | Where-Object { $_.IdentityReference.Value -ne 'S-1-15-2-1' } | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.IdentityReference, [int]$_.FileSystemRights, $_.InheritanceFlags, $_.IsInherited } | Sort-Object) -join ';' }
+        $before = & $others
+        $acl = Get-PackagesReadOnlyAcl $d
+        $acl | Should -Not -BeNullOrEmpty
+        Set-Acl -LiteralPath $d -AclObject $acl
+        foreach ($p in $d, $f) { @(PkgRights $p) | Should -Be @(0x1200A9) }
+        & $others | Should -Be $before
+        Get-PackagesReadOnlyAcl $d | Should -BeNullOrEmpty
+    }
+}

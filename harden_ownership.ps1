@@ -6,7 +6,8 @@
 #   -Apply             : ينقل ملكيتها إلى مجموعة المسؤولين (S-1-5-32-544)، ويكتب سجل تراجع في المجلد المحمي.
 #   -LimitTask <أسماء> : مهام مجدولة بصلاحية Highest تُجعل Limited (سكربتها في مجلد المستخدم ولا يحتاج مسؤولًا).
 #   -Nahimic           : يشمل ProgramData\A-Volute: الملكية، ثم إعادة حساب الصلاحيات الموروثة للعناصر التي فيها قيد صريح
-#                        للمستخدم (CREATOR OWNER تحوّل عند الإنشاء إلى «المستخدم: كامل»). اختياري لأن Nahimic محمية بقرار المالك.
+#                        للمستخدم (CREATOR OWNER تحوّل عند الإنشاء إلى «المستخدم: كامل»)، وخفض حزم التطبيقات
+#                        المعزولة (ALL APPLICATION PACKAGES) من تحكم كامل إلى قراءة وتنفيذ. اختياري لأن Nahimic محمية بقرار المالك.
 #   -Undo <ملف.tsv>    : يعيد المالك والصلاحيات ومستوى المهام كما سجّلها -Apply.
 # يطلب UAC مرة واحدة ويعمل بلا نافذة؛ النتيجة في ProgramData\MonitorWidget\deploy\harden_last.txt وتُطبع هنا.
 param([switch]$Apply, [string[]]$LimitTask = @(), [switch]$Nahimic, [string]$Undo = '', [string]$UserSid = '')
@@ -116,6 +117,17 @@ $log = New-Object System.Collections.Generic.List[string]
 function Say([string]$m) { $log.Add(('{0:HH:mm:ss} {1}' -f (Get-Date), $m)) }
 $failed = 0
 
+function Get-PackagesReadOnlyAcl([string]$dir) {
+    # قائمة صلاحيات المجلد بعد خفض حزم التطبيقات المعزولة إلى قراءة وتنفيذ؛ $null إن لم يكن لها فيه قيد صريح يكتب
+    $pk = New-Object Security.Principal.SecurityIdentifier('S-1-15-2-1')
+    $acl = Get-Acl -LiteralPath $dir
+    $own = @($acl.GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier]) | Where-Object { $_.IdentityReference.Value -eq $pk.Value -and $_.AccessControlType -eq 'Allow' })
+    if (-not @($own | Where-Object { [int]$_.FileSystemRights -band 0x500D0156 }).Count) { return $null }
+    $acl.PurgeAccessRules($pk)
+    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($pk, 'ReadAndExecute', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    return $acl
+}
+
 function Set-TaskLevel([string]$name, [string]$level) {
     $t = Get-ScheduledTask -TaskName $name
     $p = $t.Principal
@@ -185,7 +197,14 @@ try {
             if (@($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | Where-Object { $_.IdentityReference.Value -eq $userSid }).Count) { , @($p, $acl.GetSecurityDescriptorSddlForm('Access')) }
         })
         Say ("{0}: {1} عنصرًا فيه قيد صريح للمستخدم." -f $nahimicRoot, $withUser.Count)
+        $rootAcl = Get-PackagesReadOnlyAcl $nahimicRoot
+        Say ("{0}: حزم التطبيقات المعزولة {1}." -f $nahimicRoot, $(if ($rootAcl) { 'لها كتابة، تُخفض إلى قراءة وتنفيذ' } else { 'بلا كتابة' }))
         if ($Apply) {
+            # الجذر أولًا: الأبناء يُعاد حسابهم منه بعده، وسطر تراجعه يسبق سطورهم
+            if ($rootAcl) {
+                Add-Undo ("sddl`t$nahimicRoot`t$((Get-Acl -LiteralPath $nahimicRoot).GetSecurityDescriptorSddlForm('Access'))")
+                Set-Acl -LiteralPath $nahimicRoot -AclObject $rootAcl
+            }
             foreach ($w in $withUser) {
                 Add-Undo ("sddl`t$($w[0])`t$($w[1])")
                 & icacls.exe $w[0] /reset /C /Q | Out-Null

@@ -113,7 +113,7 @@ def audit_problem(audit):
     """سبب الخصم من خلاصة فحص الإقلاع (bootaudit.KEY)، أو None. لا خلاصة بعد أو فحص متخطّى (بلا صلاحية مسؤول) لا يخصم."""
     if not isinstance(audit, dict) or audit.get("state") != "bad":
         return None
-    return "فحص الإقلاع: %s ملف يكتبه المستخدم ويشغّله شيء مرتفع" % audit.get("violations")
+    return "فحص الإقلاع: ملفات يكتبها المستخدم ويشغّلها شيء مرتفع (المخالفات: %s)" % audit.get("violations")
 
 
 def build_score(metrics, tasks, probe_ts, hardware, updates_ts, updates, gpu, now, external=None, reliability=None, audit=None):
