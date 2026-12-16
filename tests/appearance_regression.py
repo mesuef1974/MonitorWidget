@@ -119,7 +119,7 @@ class AppearancePreferences(unittest.TestCase):
         ns = extracted()
         import webstatic
         ns.update(webstatic=webstatic, urlparse=urlparse, parse_qs=parse_qs, POST_MODULES=(routes_settings,),
-                  routes_read=types.SimpleNamespace(ROUTES=("/api/appearance",), get=lambda path, q: (200, routes_settings.APPEARANCE.get())))
+                  routes_read=types.SimpleNamespace(ROUTES=("/api/appearance",), needs_full=lambda path, q: False, get=lambda path, q: (200, routes_settings.APPEARANCE.get())))
         sends = []
         def req(method, body=None, authenticated=True):
             wire = json.dumps(body or {}).encode()

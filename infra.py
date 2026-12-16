@@ -1,6 +1,6 @@
 """Infrastructure layer: versioned migrations, online backups, integrity checks,
 structured rotating logs and request statistics for the monitor backend."""
-import os, sqlite3, time, threading, logging, logging.handlers, glob, collections, hashlib, tempfile
+import os, sqlite3, sys, time, threading, logging, logging.handlers, glob, collections, hashlib, tempfile
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 LOG_DIR = os.path.join(ROOT, "logs")
@@ -9,13 +9,23 @@ KEEP_BACKUPS = 14
 START = time.time()
 
 # ---------- logging ----------
+LOG_NAMES = ("server.log", "agent.log", "tools.log")
+
+
+def log_name(argv0):
+    """ملف لكل عملية: RotatingFileHandler لا يستطيع إعادة تسمية ملف تفتحه عملية أخرى على ويندوز، فكان التدوير يفشل عند 1 MB
+    وتضيع الأسطر (مراجعة 16/12: الوكيل والخادم على server.log نفسه)."""
+    base = os.path.basename(str(argv0 or "")).lower()
+    return {"server.py": "server.log", "agent.py": "agent.log"}.get(base, "tools.log")
+
+
 def setup_logging():
     os.makedirs(LOG_DIR, exist_ok=True)
     lg = logging.getLogger("monitor")
     if lg.handlers:
         return lg
     lg.setLevel(logging.INFO)
-    h = logging.handlers.RotatingFileHandler(os.path.join(LOG_DIR, "server.log"), maxBytes=1_000_000, backupCount=5, encoding="utf-8")
+    h = logging.handlers.RotatingFileHandler(os.path.join(LOG_DIR, log_name(sys.argv[0] if sys.argv else "")), maxBytes=1_000_000, backupCount=5, encoding="utf-8")
     h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
     lg.addHandler(h)
     return lg

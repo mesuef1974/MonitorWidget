@@ -294,13 +294,13 @@ def _roles(app_dir=None, me=None):
 
 
 def _log_lines(root=None):
-    """أسطر رؤوس «swallowed exception» من server.log وserver.log.1 (infra.LOG_DIR: الخادم والوكيل يكتبان فيه عبر مسجّل
+    """أسطر رؤوس «swallowed exception» من server.log وagent.log وسابقيهما (infra.LOG_DIR: ملف لكل عملية عبر مسجّل
     monitor؛ التدوير عند 1 MB فاليوم في أحدثهما غالبًا)، مخزّنة بالحجم ووقت التعديل فلا يُعاد قراءة ملف لم يتغيّر."""
     if root is None:
         import infra
         root = infra.LOG_DIR
     lines = []
-    for name in ("server.log.1", "server.log"):
+    for name in ("server.log.1", "server.log", "agent.log.1", "agent.log"):
         p = os.path.join(root, name)
         try:
             st = os.stat(p)

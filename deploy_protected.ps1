@@ -309,6 +309,38 @@ function Install-Code([string]$Commit) {
     Say ('نُشر الالتزام ' + $Commit.Substring(0, 7) + ' إلى app: ' + $files.Count + ' ملفًا، وحُذف ' + $gone.Count + '.')
 }
 
+function Update-Bin {
+    # مراجعة 16/12: سكربتات bin المرتفعة كانت تبقى قديمة بعد كل نشر (إصلاح PSModulePath لم يصلها) ولا يكشف ذلك شيء. تُحدَّث هنا
+    # من app، أي من الالتزام نفسه الذي جاء من المرآة المحمية؛ وأول تثبيت ومهامه يبقيان لـ install_secure.
+    $bin = Join-Path $secure 'bin'
+    if (-not (Test-Path -LiteralPath (Join-Path $bin 'healthprobe.ps1') -PathType Leaf)) { Say 'مجلد bin غير مثبّت؛ لم يُحدَّث (شغّل install_secure).'; return }
+    $done = @()
+    foreach ($n in 'healthprobe.ps1', 'winold_delete.ps1', 'elevated_clean.ps1', 'gpu_dwm_restart.ps1', 'net_maint.ps1', 'mwsafedel.cs') {
+        $from = Join-Path $app $n; $to = Join-Path $bin $n
+        $want = (Get-FileHash -Algorithm SHA256 -LiteralPath $from).Hash
+        if ((Test-Path -LiteralPath $to -PathType Leaf) -and (Get-FileHash -Algorithm SHA256 -LiteralPath $to).Hash -eq $want) { continue }
+        Copy-Item -LiteralPath $from -Destination $to -Force
+        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $to).Hash -ne $want) { throw "تعذّر تحديث $to." }
+        Invoke-Icacls @($to, '/setowner', '*S-1-5-32-544', '/C', '/Q')
+        $done += $n
+    }
+    Say $(if ($done.Count) { 'حُدّثت سكربتات bin المرتفعة: ' + ($done -join '، ') } else { 'سكربتات bin مطابقة للالتزام.' })
+}
+
+function Set-AdminProbeTask {
+    # المسبار المرتفع كل 30 دقيقة: pwsh -WindowStyle Hidden يومض نافذة قبل أن يختفي؛ conhost --headless لا نافذة له
+    $n = 'MonitorWidget-AdminProbe'
+    $t = Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue
+    if (-not $t) { return }
+    $a = @($t.Actions)[0]
+    if ((Split-Path -Leaf ([string]$a.Execute)) -ne 'pwsh.exe') { return }
+    $xml = Export-ScheduledTask -TaskName $n
+    Set-Content -LiteralPath (Join-Path $runBackup ($n + '.xml')) -Value $xml -Encoding Unicode
+    $arg = '--headless "' + $a.Execute + '" ' + $a.Arguments
+    Register-ScheduledTask -TaskName $n -Xml (Set-TaskExecXml $xml (Join-Path ([Environment]::SystemDirectory) 'conhost.exe') $arg '') -Force | Out-Null
+    Say "$n تعمل بلا نافذة (conhost --headless)."
+}
+
 function Update-QuarantinePaths([string]$Db, [string]$From, [string]$To) {
     # الحجر يخزّن مسار كل عنصر مطلقًا (quarantine.qpath)، والمخزن يرفض ما خرج عن جذره: بعد النقل يُبدَّل البادئ القديم
     # بالجديد، وإلا تعذّر استرجاع المحجوز قبل النشر وتفريغه.
@@ -704,12 +736,14 @@ try {
         if (-not (Test-Path -LiteralPath (Join-Path $state 'tasks-original'))) { Copy-Item -LiteralPath $runBackup -Destination (Join-Path $state 'tasks-original') -Recurse }
         Stop-Backend; $stopped = $true
         Install-Code $commit
+        Update-Bin
         Install-ShellDir
         $migrated = Move-Data
         Set-Tokens $migrated
         Set-PolicyTasks
         Set-BackendTasks; $registered = $true
         Set-ProbeTask
+        Set-AdminProbeTask
         Protect-SecureTree
         Assert-SecureTree
         Start-AndVerify

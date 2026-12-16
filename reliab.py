@@ -15,9 +15,12 @@ _CF = 0x08000000           # CREATE_NO_WINDOW
 KINDS = {  # kind: (Arabic label, severity weight)
     "bsod": ("شاشة زرقاء", 3), "unexpected": ("إغلاق أو إعادة تشغيل مفاجئة", 3), "freeze": ("تجمّد النظام", 3),
     "disk": ("خطأ في القرص", 3), "hardware": ("خطأ عتاد", 3), "tdr": ("إعادة ضبط برنامج تشغيل الشاشة", 2),
+    "removed": ("قرص أُزيل دون إخراج آمن", 1),
     "hang": ("تعليق تطبيق", 1), "crash": ("انهيار تطبيق", 1),
 }
 DISK_PROV = ("disk", "stornvme", "storahci", "storport", "microsoft-windows-storport", "iastora", "nvme")
+FUTURE_SLACK = 600         # a row stamped later than this was written by a clock that had jumped ahead (14/11/2026)
+STALL_MAX_AGE = 3600       # freezes are seen only by the disk collector: without a sample this recent «no freezes» is unproven
 CAP = 3000                 # events per query; reaching it means the window is cut short (reported as partial)
 # Queries name their providers: by EventID alone, 7/17-20/129/153 from Windows Update, TPM, Hyper-V and Kernel-Boot
 # filled the old 400-event cap in about 8 days (19/11/2026: 3 unexpected shutdowns shown for 15 real ones).
@@ -94,7 +97,9 @@ def classify(eid, prov, data):
     if eid == 1001 and "systemerrorreporting" in p:
         code = (data[0] if data else "")[:40]
         return "bsod", ("رمز التوقف " + code) if code else "BugCheck"
-    if eid in (7, 11, 51, 153, 129, 157) and any(x in p for x in DISK_PROV):
+    if eid == 157 and any(x in p for x in DISK_PROV):
+        return "removed", "%s %d" % (prov, eid)     # pulling out a USB disk, not a disk error
+    if eid in (7, 11, 51, 153, 129) and any(x in p for x in DISK_PROV):
         return "disk", "%s %d" % (prov, eid)
     if "whea" in p and eid in (17, 18, 19, 20, 1):
         return "hardware", "WHEA %d" % eid
@@ -199,7 +204,7 @@ def collect(db):
     if not st.get("ts") and not hist:
         return {"ok": False, "pending": True, "at": now} if not st.get("failed") else \
             {"ok": False, "error": "wevtutil failed for every query", "at": now}
-    failed = st.get("failed") or []
+    failed = list(st.get("failed") or [])
     events = []
     for ts, eid, prov, data in hist:
         k, d = classify(eid, prov, data)
@@ -210,16 +215,20 @@ def collect(db):
     short = covered_from is not None and covered_from > since + 2 * 86400     # two days of slack before saying so
     try:
         with db._lock:
+            newest = db.conn().execute("SELECT MAX(ts) FROM io_samples WHERE ts<=?", (now + FUTURE_SLACK,)).fetchone()[0]
+            if not newest or now - newest > STALL_MAX_AGE:
+                failed.append("io_samples")
             for r in db.conn().execute("SELECT ts_start,note FROM io_stalls WHERE ts_start>=? AND note LIKE 'monitor thread frozen%'", (since,)):
                 events.append({"ts": r[0], "k": "freeze", "d": r[1]})
     except Exception:
-        pass
-    # merge duplicates: same kind within 10 minutes (41 + 6008 + 1001 describe one incident)
+        failed.append("io_stalls")                 # unread is not «no freezes»: the panel says partial, the score leaves it unmeasured
+    events = [e for e in events if e["ts"] <= now + FUTURE_SLACK]
+    # merge duplicates: same kind within 10 minutes (41 + 6008 + 1001 describe one incident; one disk fault logs a burst)
     events.sort(key=lambda e: e["ts"])
     incidents, lastk, lasti = [], {}, {}
     for e in events:
         key = e["k"] if e["k"] not in ("bsod", "unexpected") else "crashy"
-        if key in ("crashy", "freeze", "hardware") and key in lastk and e["ts"] - lastk[key] < 600:
+        if key in ("crashy", "freeze", "hardware", "disk", "tdr", "removed") and key in lastk and e["ts"] - lastk[key] < 600:
             if e["k"] == "bsod":       # keep the more specific record — of this incident, not whatever came last
                 incidents[lasti[key]].update(e)
             lastk[key] = e["ts"]
@@ -242,7 +251,7 @@ def collect(db):
     serious7 = sum(counts[k]["d7"] for k, v in KINDS.items() if v[1] >= 3)
     serious30 = sum(counts[k]["d30"] for k, v in KINDS.items() if v[1] >= 3)
     last_serious = max([counts[k]["last"] or 0 for k, v in KINDS.items() if v[1] >= 3] + [0]) or None
-    return {"ok": True, "at": int(st.get("ts") or now), "days": DAYS, "counts": counts, "recent": recent,
+    return {"ok": True, "at": int(st["ts"]) if st.get("ts") else None, "days": DAYS, "counts": counts, "recent": recent,
             "topApps": [{"name": a, "n": n} for a, n in top_apps],
             "serious7": serious7, "serious30": serious30, "lastSerious": last_serious,
             "partial": bool(failed or short), "coveredFrom": covered_from if short else None, "failed": failed,
@@ -285,6 +294,8 @@ if __name__ == "__main__":
                 self.c = sqlite3.connect(":memory:", check_same_thread=False)
                 self.c.execute("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
                 self.c.execute("CREATE TABLE io_stalls(ts_start INT, note TEXT)")
+                self.c.execute("CREATE TABLE io_samples(ts INT)")
+                self.c.execute("INSERT INTO io_samples VALUES(?)", (int(time.time()),))
                 _ensure(self.c)
 
             def conn(self):
@@ -351,6 +362,27 @@ if __name__ == "__main__":
         assert "<= %d]" % ((10 * 86400 + OVERLAP) * 1000) in disp or "<= %d]" % ((10 * 86400 + OVERLAP + 1) * 1000) in disp, disp
         assert "<= %d]" % (10 * 86400 * 1000) not in other and int(other.split("<= ")[1].split("]")[0]) <= (OVERLAP + 5) * 1000, other
         assert db.get_json(META)["qts"]["System:Display"] >= now, "read again: its stamp advances"
+        # مراجعة PR 228: ما تعيده collect فعلًا يُمرَّر إلى بند الاعتمادية في درجة الصحة
+        from health_score import reliability_part
+
+        def part(rows=(), meta=True, sql=None):
+            d = _DB()
+            if meta:
+                d.set_json(META, {"ts": now, "failed": [], "liveFrom": now - 40 * 86400})
+            d.c.executemany("INSERT INTO rel_events(ts,kind,code,src,app,extra,msg) VALUES(?,'x',?,?,'','','')", rows)
+            if sql:
+                d.c.execute(sql)
+            return reliability_part(collect(d), int(time.time()))[0]
+        kp_src = "Microsoft-Windows-Kernel-Power"
+        old_row = (now - 20 * 86400, 41, kp_src)
+        assert part([old_row]) == 15
+        assert part([old_row, (now - 3600, 41, kp_src)]) == 12
+        assert part([old_row] + [(now + i * 86400, 41, kp_src) for i in (14, 15, 16)]) == 15, "stamped by a clock that jumped ahead"
+        assert part([old_row] + [(now - 3600 + i, 153, "disk") for i in range(5)]) == 12, "one burst = one incident"
+        assert part([old_row, (now - 3600, 157, "disk")]) == 15, "a removed USB disk is not a fault"
+        assert part([old_row], sql="DROP TABLE io_stalls") is None, "freezes unread: unmeasured"
+        assert part([old_row], sql="UPDATE io_samples SET ts=ts-7200") is None, "disk collector stopped: freezes unproven"
+        assert part([old_row], meta=False) is None, "history without a scan: unmeasured"
         print("selftest ok")
     elif "--scan" in sys.argv:
         import os

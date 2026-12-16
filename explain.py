@@ -28,6 +28,7 @@ STEP = {
     "hw": "افتح صفحة «صحة الجهاز» وراجع قسم العتاد.",
     "sec": "افتح صفحة «صحة الجهاز» وراجع قسم الأمان.",
     "therm": "افتح صفحة «الطاقة والحرارة».",
+    "rel": "افتح صفحة «صحة الجهاز» وراجع «الاعتمادية والأحداث».",
 }
 
 
@@ -190,7 +191,8 @@ def _entries(root):
     """رؤوس السجلّين: monitor.log (errlog حين يُستورد أولًا) وlogs/server.log (مسجّل «monitor» نفسه حين يسبقه infra،
     وهو حال الخادم والوكيل؛ مراجعة 07/12 البند 5: monitor.log متوقف منذ 19/11 فكانت اللوحة عمياء). مرتبة زمنيًّا."""
     out = []
-    for name in ("monitor.log.1", "monitor.log", os.path.join("logs", "server.log.1"), os.path.join("logs", "server.log")):
+    for name in ("monitor.log.1", "monitor.log", os.path.join("logs", "server.log.1"), os.path.join("logs", "server.log"),
+                 os.path.join("logs", "agent.log.1"), os.path.join("logs", "agent.log")):
         try:
             with open(os.path.join(root, name), encoding="utf-8", errors="replace") as fh:
                 lines = fh.read().splitlines()

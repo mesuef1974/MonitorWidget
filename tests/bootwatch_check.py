@@ -74,6 +74,27 @@ class Emit(unittest.TestCase):
         bw.emit(bw.parse(x), lambda *a: EVENTS.append(a))
         self.assertEqual(len({(e[0], e[1], e[3]) for e in EVENTS}), 1)
 
+    def test_battery_reading_names_the_cause(self):
+        evs = bw.parse(ev_xml("2026-11-06T02:25:10"))
+        for before, want in (((1, 0, 9), "آخر قراءة 9%"), ((1, 1, 9), "الشاحن أو البطارية"), ((1, 0, 47), "الشاحن أو البطارية"), (None, "الشاحن أو البطارية")):
+            EVENTS.clear()
+            bw.emit(evs, lambda *a: EVENTS.append(a), lambda ts, b=before: b)
+            self.assertIn(want, EVENTS[0][4])
+
+    def test_reading_hours_before_the_next_boot_is_used(self):
+        # 22/11: الانقطاع 14:34 والحدث 41 ختمه الإقلاع 16:45
+        import sqlite3, threading
+        c = sqlite3.connect(":memory:")
+        c.execute("CREATE TABLE power_samples(ts,ac,batt)")
+        c.execute("INSERT INTO power_samples VALUES(1000000,0,8)")
+        old = sys.modules.get("db")
+        sys.modules["db"] = types.SimpleNamespace(_lock=threading.Lock(), conn=lambda: c)
+        try:
+            self.assertEqual(bw._before(1000000 + 7900), (1000000, 0, 8))
+            self.assertIsNone(bw._before(999999))
+        finally:
+            sys.modules["db"] = old
+
     def test_none_no_events(self):
         self.assertEqual(bw.emit([], lambda *a: EVENTS.append(a)), 0)
         self.assertEqual(EVENTS, [])

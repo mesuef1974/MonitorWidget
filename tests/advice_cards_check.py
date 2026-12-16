@@ -27,6 +27,10 @@ insight.APPDIR = TMP
 insight.reaper_info = lambda: None
 insight.health.get_hw = lambda k: (None, None)
 insight.gpuwatch.api_payload = lambda w: {"notes": []}
+CRIT = {"ok": False}
+insight._cached = lambda k, ttl, fn: CRIT if k == "battpolicy" else fn()   # لا powercfg حقيقي
+insight._power_status = lambda: {"noBattery": False}
+insight._top_commit = lambda: " أكبر مستهلك python.exe (67 عملية): 19.9 GB."
 APPS = os.path.join(TMP, "cleanup_apps")
 
 
@@ -60,6 +64,18 @@ class AdviceCards(unittest.TestCase):
         insight._oldbak_gb = lambda p: None  # لم يُحسب بعد: تُعرض بلا حجم
         self.assertIn("oldbak", _ids())
 
+    def test_commit_card_names_the_real_consumer(self):
+        for pct in (88, 96):
+            self.assertIn("python.exe (67 عملية): 19.9 GB", _ids({"commitPct": pct})["commit"]["text"])
+
+    def test_battery_policy_card(self):
+        self.assertNotIn("battpolicy", _ids())
+        CRIT.update(ok=True, risk="hibernate_off", riskText="x", level=5)
+        self.addCleanup(lambda: (CRIT.clear(), CRIT.update(ok=False)))
+        it = _ids()["battpolicy"]
+        self.assertEqual((it["lvl"], it["go"]), ("warn", "power"))
+        self.assertIn("ينطفئ عند 5% أو قبلها", it["text"])
+
     def test_backup_title(self):
         with open(os.path.join(APPS, "backup_d_1.log"), "w", encoding="utf-8") as fh:
             fh.write("ABORT no external disk")
@@ -81,6 +97,30 @@ class AdviceCards(unittest.TestCase):
             self.assertNotIn("updates", it)
         finally:
             insight.health.get_hw = lambda k: (None, None)
+
+
+class Reliability(unittest.TestCase):
+    """مراجعة 16/12 البند 7: بطاقة حين يتعثّر الجهاز، بالأعداد المقيسة، ولا بطاقة حين لا تُقرأ البيانات."""
+
+    def card(self, **d7):
+        import reliab
+        rel = {"ok": True, "at": time.time(), "counts": {k: {"d7": n} for k, n in d7.items()}, "labels": {k: v[0] for k, v in reliab.KINDS.items()}, "failed": []}
+        real, reliab.snapshot = reliab.snapshot, lambda _db: rel
+        try:
+            return _ids().get("reliab")
+        finally:
+            reliab.snapshot = real
+
+    def test_card_levels(self):
+        self.assertIsNone(self.card())
+        self.assertIsNone(self.card(unexpected=1, freeze=2))
+        self.assertEqual(self.card(unexpected=2)["lvl"], "warn")
+        c = self.card(unexpected=5, freeze=11)
+        self.assertEqual((c["lvl"], c["go"]), ("bad", "health"))
+        self.assertIn("تجمّد النظام: 11", c["text"])
+
+    def test_no_card_before_first_scan(self):
+        self.assertNotIn("reliab", _ids())
 
 
 class AlertsLog(unittest.TestCase):
@@ -107,9 +147,12 @@ class AlertsLog(unittest.TestCase):
         self.assertIn("و59 قفزة أخرى", commits[0]["title"])
         self.assertEqual({x["source"] for x in out}, {"commit", "net", "health"})
         self.assertEqual(len(out), 5)
-        two = insight._merge_commit_alerts([(100, "commit", "warn", "a", ""), (90, "commit", "warn", "b", ""), (80, "commit", "warn", "c", ""),
-                                            (-5000, "commit", "warn", "d", None)])
-        self.assertEqual([x["title"] for x in two], ["a (وقفزتان أخريان خلال ساعة)", "d"])
+        two = insight._merge_commit_alerts([(100, "commit", "warn", "a قفز 1", ""), (90, "commit", "warn", "b قفز 1", ""), (80, "commit", "warn", "c قفز 1", ""),
+                                            (-5000, "commit", "warn", "d قفز 1", None)])
+        self.assertEqual([x["title"] for x in two], ["a قفز 1 (وقفزتان أخريان خلال ساعة)", "d قفز 1"])
+        # حدث المستوى الكلي لا يُدمج في قفزة أحدث منه
+        lvl = insight._merge_commit_alerts([(100, "commit", "warn", "a قفز 1", ""), (90, "commit", "error", "الالتزام بلغ 95%", "")])
+        self.assertEqual([x["title"] for x in lvl], ["a قفز 1", "الالتزام بلغ 95%"])
         self.assertEqual(insight._ar_more_jumps(3), "و3 قفزات أخرى")
 
     def test_reaper_log_rotation_reads_from_start(self):
