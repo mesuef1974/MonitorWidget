@@ -15,11 +15,11 @@ $secure = 'C:\ProgramData\MonitorWidget'
 $bin = Join-Path $secure 'bin'; $out = Join-Path $secure 'out'
 $pwsh = 'C:\Program Files\PowerShell\7\pwsh.exe'
 $expected = @{
-  'healthprobe.ps1' = '69B1D3A3182CE820E986B2862DA79851CE1D9E4F6791A51727582486469FE061'
-  'winold_delete.ps1' = 'D338ABDBDA50AA7D6D7FB1D4DC5DF94F48687D747304BC761B9C5BB54B5D9FAE'
-  'elevated_clean.ps1' = 'BAB443DE631D2D64D0562E256D15EE41B8E723E9ED78A0776CC2D6D6C62869A3'
-  'gpu_dwm_restart.ps1' = 'A3E2465CE7C3CCED2FB43FA25A3F037BE1F0E8AA5AD82DED010440B8EB9945BD'
-  'net_maint.ps1' = 'C9A1C1D4EECB2A6837940E8C60A9CDDD4BF792B3F547A677586E95D20FC90719'
+  'healthprobe.ps1' = '9ECE872CBF58EB0D460E049FCA7BEB1885C851D7175332B4901F98045CAEE8B1'
+  'winold_delete.ps1' = '82D339FF081C08B592BE86E05B262ACBA663BDEB839309DBB30FB1373FD2B5B2'
+  'elevated_clean.ps1' = '51CF17E6ADE8BCA7222EE6663A3ECE0CCB7F80783B8285767B04E0CD3AEBD7B7'
+  'gpu_dwm_restart.ps1' = 'F02491C0D4D5D63C3ABD9D583139F7A38AB709F814CACFFC2A16A94994C60071'
+  'net_maint.ps1' = '3D591B7C51D446D60658E58CD9E0D477CA6276E0FCD80D6580319EDC2B5AA748'
   'mwsafedel.cs' = '4F1BE3F38ED35755DBF245F6EE6B81E8AEB141072C82468812E56F0F0CC0DB60'
 }
 $reaper = 'C:\Users\mesue\Documents\Scripts\MachineCare\Invoke-OrphanReaper.ps1'; $reaperHash = '8104AE8B121F55E07119E070EEB014B31581E97945A3A65EF0329BB1D66F5F25'
@@ -68,7 +68,8 @@ foreach ($n in 'MemoryPurge-Standby','MemoryPurge-Deep','MemoryPurge-Light') {
   if (Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $n -Confirm:$false }
 }
 $cmd = "& '$bin\healthprobe.ps1' -SkipUpdates | Set-Content -LiteralPath '$out\admin_probe.json' -Encoding UTF8"
-$a  = New-ScheduledTaskAction -Execute $pwsh -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy RemoteSigned -Command `"$cmd`"" -WorkingDirectory $bin
+# conhost --headless: -WindowStyle Hidden وحده يومض نافذة كل 30 دقيقة (مراجعة 16/12)
+$a  = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" -Argument "--headless `"$pwsh`" -NoProfile -WindowStyle Hidden -ExecutionPolicy RemoteSigned -Command `"$cmd`"" -WorkingDirectory $bin
 $t1 = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 30) -RepetitionDuration (New-TimeSpan -Days 3650)
 $ps = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)

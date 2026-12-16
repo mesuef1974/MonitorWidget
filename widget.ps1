@@ -391,6 +391,8 @@ $stack.Children.Add($hdr) | Out-Null
 $UI.cpuAlert = New-Text '' 11.5 $C.warn; $UI.cpuAlert.TextWrapping = 'Wrap'; $UI.cpuAlert.Margin = '0,6,0,0'; $UI.cpuAlert.Visibility = 'Collapsed'; [Windows.Automation.AutomationProperties]::SetLiveSetting($UI.cpuAlert, 'Assertive'); $stack.Children.Add($UI.cpuAlert) | Out-Null
 # إنذار البطارية: نصّ الخادم (battAlert) حين الجهاز على البطارية وقريب من حدّه الحرج
 $UI.battAlert = New-Text '' 11.5 $C.warn; $UI.battAlert.TextWrapping = 'Wrap'; $UI.battAlert.Margin = '0,6,0,0'; $UI.battAlert.Visibility = 'Collapsed'; [Windows.Automation.AutomationProperties]::SetLiveSetting($UI.battAlert, 'Assertive'); $stack.Children.Add($UI.battAlert) | Out-Null
+# إنذار الالتزام: نصّ الخادم (commitAlert) حين يقترب الالتزام من الحدّ، وفيه أكبر مستهلك
+$UI.commitAlert = New-Text '' 11.5 $C.warn; $UI.commitAlert.TextWrapping = 'Wrap'; $UI.commitAlert.Margin = '0,6,0,0'; $UI.commitAlert.Visibility = 'Collapsed'; [Windows.Automation.AutomationProperties]::SetLiveSetting($UI.commitAlert, 'Assertive'); $stack.Children.Add($UI.commitAlert) | Out-Null
 # مؤشر الشبكة: نصّ الخادم (net) حين لا إنترنت أو بوابة دخول أو إشارة ضعيفة أو فقد حزم مستمر؛ مخفيّ والشبكة سليمة
 $UI.netAlert = New-Text '' 11.5 $C.warn; $UI.netAlert.TextWrapping = 'Wrap'; $UI.netAlert.Margin = '0,6,0,0'; $UI.netAlert.Visibility = 'Collapsed'; [Windows.Automation.AutomationProperties]::SetLiveSetting($UI.netAlert, 'Polite'); $stack.Children.Add($UI.netAlert) | Out-Null
 # صحة المرصد نفسه (self في /api/mini، البندان 21 و22 من المجلس 19/11): سطر حين يتأخر جامع أو نسخة أو تتجاوز عملياته ميزانيتها؛ لا يغيّر لون حالة الجهاز
@@ -677,7 +679,7 @@ foreach ($spec in @(@('cpu','المعالج'), @('ram','الذاكرة الفع�
     $UI[('compact'+$spec[0])]=$value;$UI.approvedReadingRows+=@{Root=$row;Label=$label;Value=$value}
 }
 $UI.compactAlert=New-Text '' 12 $C.muted;$UI.compactAlert.TextWrapping='Wrap';$UI.compactAlert.Margin='0,4,0,0';[void]$compact.Children.Clear();[void]$compact.Children.Add($UI.compactAlert)
-foreach($n in @($hdr,$UI.battAlert,$UI.netAlert,$UI.cpuAlert,$UI.cpuLower,$UI.selfAlert,$UI.appearanceWarning)){[void]$stack.Children.Add($n)}
+foreach($n in @($hdr,$UI.battAlert,$UI.commitAlert,$UI.netAlert,$UI.cpuAlert,$UI.cpuLower,$UI.selfAlert,$UI.appearanceWarning)){[void]$stack.Children.Add($n)}
 $UI.historyNotice=New-Text '' 12 $C.muted;$UI.historyNotice.TextWrapping='Wrap';$UI.historyNotice.Visibility='Collapsed';[void]$stack.Children.Add($UI.historyNotice)
 $UI.restoredBody=New-Object Windows.Controls.Grid
 $UI.restoredMetrics=New-Object Windows.Controls.StackPanel;$UI.restoredActions=New-Object Windows.Controls.StackPanel
@@ -1041,6 +1043,17 @@ function Update-Widget {
             $UI.battAlert.Text = '⚠ ' + [string]$ba.text; $UI.battAlert.Foreground = Brush $(if ($ba.level -eq 'bad') { $C.bad } else { $C.warn }); $UI.battAlert.Visibility = 'Visible'
             if ($ba.level -eq 'bad') { $worst = 'bad'; if (-not $script:battToasted) { $script:battToasted = $true; Show-Toast ([string]$ba.text) } } elseif ($worst -eq 'ok') { $worst = 'warn' }
         } else { $UI.battAlert.Visibility = 'Collapsed'; $script:battToasted = $false }
+    } catch {}
+    try {
+        $cm = $d.commitAlert
+        if ($cm -and $cm.text) {
+            $UI.commitAlert.Text = '⚠ ' + [string]$cm.text; $UI.commitAlert.Foreground = Brush $(if ($cm.level -eq 'bad') { $C.bad } else { $C.warn }); $UI.commitAlert.Visibility = 'Visible'
+            if ($cm.level -eq 'bad') { $worst = 'bad' } elseif ($worst -eq 'ok') { $worst = 'warn' }
+            # إشعار عند كل مستوى جديد، ولا يتكرر المستوى نفسه قبل 30 دقيقة ولو تأرجح الالتزام حول الحدّ
+            if (-not $script:commitNotified) { $script:commitNotified = @{} }
+            $seen = $script:commitNotified[[string]$cm.level]
+            if (-not $seen -or ((Get-Date) - $seen).TotalMinutes -ge 30) { $script:commitNotified[[string]$cm.level] = Get-Date; Notify-Important ([string]$cm.text) }
+        } else { $UI.commitAlert.Visibility = 'Collapsed' }
     } catch {}
     try {
         $na = $d.net

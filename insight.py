@@ -709,6 +709,17 @@ def _folder_size_gb(p):
     return tot / 1073741824.0
 
 
+def _top_commit():
+    """« أكبر مستهلك: … » من المسح الحي لا نصًّا ثابتًا (مراجعة 16/12: كانت البطاقة تلوم Claude وغيره يحجز أضعافه)."""
+    try:
+        import commitwatch
+        who = commitwatch.describe(commitwatch._cached_top())
+    except Exception:
+        errlog.swallowed()
+        return ""
+    return " أكبر مستهلك %s." % who if who else ""
+
+
 def advice_payload(m, extra, maint):
     items = []
     cfg = alertcfg.get()
@@ -722,9 +733,9 @@ def advice_payload(m, extra, maint):
     elif ram is not None and ram >= mc["ramWarn"]:
         add("ram", "warn", "الذاكرة مرتفعة (%d%%)" % ram, "ما زال هناك هامش، لكن راقب أكبر المستهلكين.", None, "procs")
     if commit is not None and commit >= mc["commitBad"]:
-        add("commit", "bad", "الالتزام قريب من الحدّ (%d%%)" % commit, "عند بلوغ الحد تفشل التطبيقات في طلب ذاكرة جديدة. أغلق ما لا تحتاجه أو زد حجم ملف الصفحات.", None, "mem")
+        add("commit", "bad", "الالتزام قريب من الحدّ (%d%%)" % commit, "عند بلوغ الحد تفشل التطبيقات في طلب ذاكرة جديدة.%s أغلق ما لا تحتاجه أو زد حجم ملف الصفحات." % _top_commit(), None, "mem")
     elif commit is not None and commit >= mc["commitWarn"]:
-        add("commit", "warn", "الالتزام مرتفع (%d%%)" % commit, "هامش الالتزام يتقلص؛ راجع التسرّب وعمليات Claude وWSL.", None, "mem")
+        add("commit", "warn", "الالتزام مرتفع (%d%%)" % commit, "هامش الالتزام يتقلص.%s" % _top_commit(), None, "mem")
     wsl = (extra or {}).get("wslGB")
     if wsl and wsl >= 3:
         add("wsl", "warn", "WSL يحجز %.1f GB من الذاكرة" % wsl, "يحجز WSL الذاكرة ولا يُرجعها بسرعة. سقف الذاكرة في .wslconfig يحل ذلك بعد أن يفرغ Claude Code من عمله على Docker.", None, "wsl")
@@ -764,6 +775,14 @@ def advice_payload(m, extra, maint):
         up = up if health_score.number(up_ts) and -60 <= now - up_ts <= health_score.UPDATES_MAX_AGE else None
     except Exception:
         hw, up = {}, None
+    try:
+        crit = _cached("battpolicy", 60, powerhealth.policy)
+        if crit.get("risk") and not (_power_status() or {}).get("noBattery"):
+            add("battpolicy", "warn", "الجهاز لا يحمي عملك عند فراغ البطارية",
+                ("السبات معطّل في ويندوز، فالجهاز ينطفئ عند %s%% أو قبلها ويضيع ما لم يُحفظ. فعّل السبات وارفع الحدّ الحرج (12%% مثلًا)." % (crit.get("level") or 5))
+                if crit["risk"] == "hibernate_off" else crit["riskText"], None, "power")
+    except Exception:
+        errlog.swallowed()
     if hw.get("pendingReboot"):
         add("reboot", "warn", "إعادة تشغيل معلّقة", "ويندوز ينتظر إعادة التشغيل لإكمال تحديث.", None, None)
     if up and up.get("n"):

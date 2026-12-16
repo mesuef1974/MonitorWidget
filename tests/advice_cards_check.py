@@ -27,6 +27,10 @@ insight.APPDIR = TMP
 insight.reaper_info = lambda: None
 insight.health.get_hw = lambda k: (None, None)
 insight.gpuwatch.api_payload = lambda w: {"notes": []}
+CRIT = {"ok": False}
+insight._cached = lambda k, ttl, fn: CRIT if k == "battpolicy" else fn()   # لا powercfg حقيقي
+insight._power_status = lambda: {"noBattery": False}
+insight._top_commit = lambda: " أكبر مستهلك python.exe (67 عملية): 19.9 GB."
 APPS = os.path.join(TMP, "cleanup_apps")
 
 
@@ -59,6 +63,18 @@ class AdviceCards(unittest.TestCase):
         self.assertIn("2.5 GB", _ids()["oldbak"]["text"])
         insight._oldbak_gb = lambda p: None  # لم يُحسب بعد: تُعرض بلا حجم
         self.assertIn("oldbak", _ids())
+
+    def test_commit_card_names_the_real_consumer(self):
+        for pct in (88, 96):
+            self.assertIn("python.exe (67 عملية): 19.9 GB", _ids({"commitPct": pct})["commit"]["text"])
+
+    def test_battery_policy_card(self):
+        self.assertNotIn("battpolicy", _ids())
+        CRIT.update(ok=True, risk="hibernate_off", riskText="x", level=5)
+        self.addCleanup(lambda: (CRIT.clear(), CRIT.update(ok=False)))
+        it = _ids()["battpolicy"]
+        self.assertEqual((it["lvl"], it["go"]), ("warn", "power"))
+        self.assertIn("ينطفئ عند 5% أو قبلها", it["text"])
 
     def test_backup_title(self):
         with open(os.path.join(APPS, "backup_d_1.log"), "w", encoding="utf-8") as fh:

@@ -56,10 +56,19 @@ def classify(ev):
     return "انقطاع", "error", "انقطاع مفاجئ بلا زر ولا سكون (الشاحن أو البطارية أو العتاد)"
 
 
-def emit(events, add_event):
-    """حدث لكل حادثة؛ يعيد العدد."""
+def battery_note(kind, before):
+    """سبب من آخر قراءة بطارية قبل الانقطاع (ts, ac, batt)، أو None: التطبيق كان يقول «الشاحن أو البطارية أو العتاد» وعنده القراءة."""
+    import powerhealth
+    if kind != "انقطاع" or not before or powerhealth.cause(kind, before, None)[0] != "battery":
+        return None
+    return "فرغت البطارية على الأرجح: آخر قراءة %d%% بلا شاحن" % before[2]
+
+
+def emit(events, add_event, before=None):
+    """حدث لكل حادثة؛ يعيد العدد. before(ts) تعيد آخر قراءة بطارية قبل الحادثة أو None."""
     for ev in events:
         kind, sev, desc = classify(ev)
+        desc = (battery_note(kind, before(ev["ts"])) if before else None) or desc
         add_event(ev["ts"], SOURCE, sev, TITLE % kind, desc)
     return len(events)
 
@@ -68,4 +77,17 @@ def job():
     import db
     since = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() - LOOKBACK_DAYS * 86400))
     evs = parse(_query(since))
-    return "%d حادثة" % emit(evs, db.add_event)
+    return "%d حادثة" % emit(evs, db.add_event, _before)
+
+
+def _before(ts):
+    """آخر قراءة بطارية قبل ts؛ None إن لم توجد أو تعذّرت القراءة. الحدث 41 يُختم عند الإقلاع التالي لا عند الانقطاع،
+    فالنافذة نافذة powerhealth نفسها لا ساعة."""
+    import db
+    import powerhealth
+    try:
+        with db._lock:
+            r = db.conn().execute("SELECT ts,ac,batt FROM power_samples WHERE ts<? AND ts>=? AND batt IS NOT NULL ORDER BY ts DESC LIMIT 1", (ts, ts - powerhealth.BEFORE_WINDOW)).fetchone()
+        return tuple(r) if r else None
+    except Exception:
+        return None

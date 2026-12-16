@@ -13,7 +13,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 SCANS = []
 EVENTS = []
-sys.modules["commitinfo"] = types.SimpleNamespace(scan=lambda with_cmd=False: (SCANS.pop(0) if SCANS else [], 0))
+STATUS = [None]
+sys.modules["commitinfo"] = types.SimpleNamespace(scan=lambda with_cmd=False: (SCANS.pop(0) if SCANS else [], 0), status=lambda: STATUS[0])
 sys.modules["db"] = types.SimpleNamespace(add_event=lambda *a: EVENTS.append(a))
 import commitwatch as cw
 
@@ -27,6 +28,51 @@ def feed(hist, series, start=1000.0, step=30):
     for i, mb in enumerate(series):
         cw.update(hist, [row(8011, "python.exe", mb)], start + i * step)
     return start + (len(series) - 1) * step
+
+
+class Level(unittest.TestCase):
+    """مستوى الالتزام الكلي (مراجعة 16/12): حدث عند التنبيه ثم عند الخطر، بلا تكرار، ويسمّي أكبر مستهلك مجموعًا بالاسم."""
+
+    def test_limits_follow_owner_settings(self):
+        self.assertEqual(cw.limits({"commitWarn": 85, "commitBad": 95}), (90, 95))
+        self.assertEqual(cw.limits({"commitWarn": 92, "commitBad": 94}), (92, 94))
+
+    def test_episode(self):
+        ep = {"level": None}
+        seq = [(80, None), (90, "warn"), (93, None), (96, "bad"), (91, None), (96, None), (89, None), (90, None), (84.9, None), (97, "bad")]
+        for pct, want in seq:
+            self.assertEqual(cw.step(ep, pct, 90, 95), want, pct)
+
+    def test_top_consumer_sums_by_name(self):
+        rows = [row(1, "big.exe", 5000)] + [row(i, "Python.exe", 1000) for i in range(2, 22)]
+        t = cw.top_consumer(rows)
+        self.assertEqual((t["name"], t["n"], t["gb"]), ("Python.exe", 20, 19.5))
+        self.assertEqual(cw.describe(t), "Python.exe (20 عملية): 19.5 GB")
+        self.assertEqual(cw.describe({"name": "a.exe", "n": 1, "gb": 2.0}), "a.exe: 2.0 GB")
+        self.assertEqual(cw.describe({"name": "a.exe", "n": 5, "gb": 2.0}), "a.exe (5 عمليات): 2.0 GB")
+        self.assertIsNone(cw.top_consumer([]))
+
+    def test_watch_level_writes_one_event(self):
+        EVENTS.clear()
+        ep = {"level": None}
+        STATUS[0] = {"pct": 95.2, "usedGB": 58.8, "limitGB": 61.8}
+        for _ in range(3):
+            cw.watch_level([row(1, "big.exe", 13600)], 1000, lambda *a: EVENTS.append(a), ep)
+        STATUS[0] = None
+        self.assertEqual(len(EVENTS), 1)
+        self.assertEqual(EVENTS[0][1:4], ("commit", "error", "الالتزام بلغ 95%"))
+        self.assertIn("big.exe: 13.3 GB", EVENTS[0][4])
+
+    def test_mini(self):
+        cw._top.update(at=None, top=None)
+        self.assertIsNone(cw.mini(None))
+        self.assertIsNone(cw.mini(89.9))
+        SCANS[:] = [[row(1, "big.exe", 13600)]]
+        a = cw.mini(91.0)
+        self.assertEqual(a["level"], "warn")
+        self.assertIn("big.exe: 13.3 GB", a["text"])
+        self.assertEqual(cw.mini(95.0)["level"], "bad")   # المسح مخزَّن: لا مسح ثانٍ
+        cw._top.update(at=None, top=None)
 
 
 class Spikes(unittest.TestCase):
