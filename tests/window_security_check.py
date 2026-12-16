@@ -126,6 +126,30 @@ class WidgetProcessScope(unittest.TestCase):
         self.assertNotIn("widget.ps1", stop)
         self.assertNotIn("-like", calls[0][-1])
 
+    def test_query_survives_arabic_command_line_of_other_powershell(self):
+        """الاستعلام الحقيقي مع عملية PowerShell أخرى في سطر أوامرها نص عربي: كان يسقط بـ «widget process query invalid»."""
+        import shutil
+        import subprocess
+        pwsh = shutil.which("pwsh")
+        if os.name != "nt" or not pwsh:
+            self.skipTest("pwsh غير متاح")
+        flags = subprocess.CREATE_NO_WINDOW
+        marker = "مرصد-%d" % os.getpid()
+        child = subprocess.Popen([pwsh, "-NoProfile", "-NonInteractive", "-Command", "Start-Sleep 60 # " + marker], creationflags=flags)
+        outputs = []
+        def run(args, **kw):
+            kw["creationflags"] = flags
+            result = subprocess.run([pwsh, *args[1:]], **kw)
+            outputs.append(result.stdout)
+            return result
+        try:
+            self.namespace(run)["widget_stop"]()   # ROOT وهمي، فلا عملية تطابقه ولا يُوقَف شيء
+        finally:
+            child.kill()
+            child.wait()
+        self.assertEqual(len(outputs), 1)
+        self.assertIn(marker, outputs[0].decode("utf-8-sig"))
+
     def test_query_and_kill_failures_are_not_silenced(self):
         def failed(*args, **kw):
             return types.SimpleNamespace(returncode=1, stdout=b"", stderr=b"private-process-command")
