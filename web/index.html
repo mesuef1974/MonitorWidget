@@ -1050,6 +1050,7 @@ document.addEventListener("click", async e => {
   else if (t.dataset.explain) { explainAction(t); }
   else if (t.dataset.reaprun) { reaperRun(t); }
   else if (t.dataset.procclose) { procClose(t); }
+  else if (t.dataset.scriptclose) { scriptClose(t); }
   else if (t.dataset.dockerstop) { dockerStop(t); }
   else if (t.dataset.wgfix) { if (await confirmDlg(`تشغيل المهمة «${t.dataset.wgfix}» بلا نوافذ؟ يُحفظ إجراؤها الأصلي قبل التعديل.`, "أسكت")) act(() => post("/api/winguard-silence", { name: t.dataset.wgfix }, true), "أُسكتت المهمة"); }
   else if (t.dataset.baremin) { const v = Math.round(Number($("#bareMin").value)); if (!(v >= 60 && v <= 2880)) return toast("بين 60 و2880 دقيقة", true); act(() => post("/api/reaper-set", { key: "bareClaudeShellMinutes", value: v }), "حُفظت المدة"); }
@@ -1390,20 +1391,30 @@ $("#boost").onclick = () => { if (curKey === "mem") { if (!revealPlan()) toast("
 const mbq = mb => mb >= 1024 ? Q(mb / 1024, "GB", 1) : Q(mb, "MB");   // رقم ووحدة في عزل اتجاه واحد
 const mbt = mb => { const [v, u] = mbUnit(mb); return `${v} ${u}`; };   // نص خام داخل bdi
 const PR_AR = { merged: ["مدموج", "ok"], closed: ["مغلق", "ok"], open: ["مفتوح", "warn"] };
+let scriptGroups = [];   // آخر ما رُسم من سكربتات: التأكيد يعرضه والخادم يقارن به
+const scriptOf = key => scriptGroups.find(g => g.key === key);
+const procCount = n => n === 1 ? "عملية واحدة" : n === 2 ? "عمليتان" : `${nf(n)} ${n % 100 >= 3 && n % 100 <= 10 ? "عمليات" : "عملية"}`;
 function commitMap(cm, thr) {
   if (!cm || !cm.projects) return panel("الالتزام حسب المشروع", `<div class="empty">تعذّر تجميع الالتزام</div>`, { cls: "c12" });
   const pl = cm.plan || {}, dk = cm.docker || {}, stale = new Set((cm.stale || []).map(g => g.compose));
-  const flags = p => `${p.gpu ? `<span class="tag" title="يستعمل كرت الشاشة؛ CUDA يحجز التزامًا كبيرًا ما دام النموذج محمَّلًا">كرت الشاشة</span>` : ""}${p.freeMB > 0 && !p.keep ? `<span class="tag warn" title="التزام كبير لا تستعمله العملية الآن؛ يتحرر بتفريغ النموذج أو إغلاق البرنامج">حجز خامل ${mbq(p.freeMB)}</span>` : ""}${p.keep ? `<span class="tag" title="${esc(p.note || "")}">لا يُفرَّغ</span>` : ""}`;
+  const flags = p => `${p.gpu ? `<span class="tag" title="يستعمل كرت الشاشة؛ CUDA يحجز التزامًا كبيرًا ما دام النموذج محمَّلًا">كرت الشاشة</span>` : ""}${p.freeMB > 0 && !p.keep ? `<span class="tag warn" title="التزام كبير في عملية لا تستعمل المعالج الآن؛ يتحرر بتفريغ النموذج أو إغلاق البرنامج">حجز خامل ${mbq(p.freeMB)}</span>` : ""}${p.keep ? `<span class="tag" title="${esc(p.note || "")}">لا يُفرَّغ</span>` : ""}`;
   const procs = p => p.procs.map(x => `<bdi dir="ltr" translate="no">${esc(x.name)} ${mbt(x.commitMB)}${x.idle || x.gpu ? "*" : ""}</bdi>`).join(" · ");
   let out = panel("الالتزام حسب المشروع", `<div class="scroll"><table class="tbl"><thead><tr><th>المشروع</th><th class="n">الالتزام</th><th class="n">مجموعة العمل</th><th class="n">حاويات</th><th>الحالة</th></tr></thead><tbody>${cm.projects.map(p => `<tr><td><b>${esc(p.name)}</b><div class="note">${p.count} عملية${p.procs.length ? ": " + procs(p) : ""}</div>${p.note ? `<div class="note">${esc(p.note)}</div>` : ""}</td><td class="n">${mbq(p.commitMB)}</td><td class="n">${mbq(p.wsMB)}</td><td class="n">${p.containers.count ? `${mbq(p.containers.memMB)}<div class="note">${p.containers.count} حاوية</div>` : "—"}</td><td><div class="pill-row">${flags(p)}</div></td></tr>`).join("")}</tbody></table></div>`, { cls: "c12", meta: "* حجز خامل أو كرت الشاشة · المشروع من سطر أمر البرنامج أو أبيه" });
-  // كل خطوة بفعلها: الحاويات بزر الإيقاف نفسه، والمشروع على كرت الشاشة بتفريغ النماذج، وغيره بالإغلاق من «العمليات»
+  // كل خطوة بفعلها: السكربت بإغلاقه كله، والحاويات بزر الإيقاف نفسه، والنماذج بتفريغها، وغيرها بالإغلاق من «العمليات»
+  scriptGroups = cm.scripts || [];
   const stepAct = x => {
     if (x.kind === "docker") { const g = (cm.stale || []).find(s => s.compose === x.name); return `<button class="btn" data-dockerstop="${esc(x.name)}" data-dockerpr="${esc(g?.pr?.state || "")}" title="إيقاف كل حاويات ${esc(x.name)} (لا حذف)">إيقاف</button>`; }
+    if (x.kind === "script") { const g = scriptOf(x.id); return g?.closable ? `<button class="btn" data-scriptclose="${esc(x.id)}" title="إغلاق كل عمليات ${esc(x.name)} بعد تأكيدك">أغلق السكربت</button>` : `<a class="btn" href="#/procs" title="برنامج خلفي محمي؛ راجعه في «العمليات»">العمليات</a>`; }
     const p = cm.projects.find(q => q.id === x.id);
-    return p?.unloadable ? `<button class="btn" data-gpupurge="1" title="يُخرج نماذج LM Studio وOllama من كروت الشاشة فيتحرر التزام CUDA">فرّغ النماذج</button>` : `<a class="btn" href="#/procs" title="أغلق البرنامج الخامل من «العمليات»">العمليات</a>`;
+    return x.kind === "models" || p?.unloadable ? `<button class="btn" data-gpupurge="1" title="يُخرج نماذج LM Studio وOllama من كروت الشاشة فيتحرر التزام CUDA">فرّغ النماذج</button>` : `<a class="btn" href="#/procs" title="أغلق البرنامج الخامل من «العمليات»">العمليات</a>`;
   };
-  const steps = (pl.steps || []).map(x => `<div class="li"><span class="t">${x.kind === "docker" ? `إيقاف حاويات <bdi dir="ltr" translate="no">${esc(x.name)}</bdi>${x.pr ? ` (طلب ${x.pr} منتهٍ)` : ""}` : `تفريغ الحجز الخامل في «${esc(x.name)}»`}</span><span class="r">${stepAct(x)}</span><span class="d">يحرّر نحو ${Q(x.freeGB, "GB", 1)}، وبعده نحو ${Q(x.afterPct, "%", 1)}</span></div>`).join("");
-  out += panel(`الوصول إلى ${pl.target ?? 40}%`, pl.target == null ? `<div class="empty">تعذّر الحساب</div>` : `<div class="kpis">${kpi("الآن", nf(cm.pct, 1), "%", `${Q(cm.usedGB, "", 1)} / ${Q(cm.limitGB, "GB", 1)}`, meter(cm.pct, thr?.commitWarn, thr?.commitBad))}${kpi("يلزم تحريره", pl.met ? "0" : nf(pl.needGB, 1), "GB", pl.met ? "تحت الهدف الآن" : "")}${kpi("الخامل القابل للتحرير", nf(pl.idleGB, 1), "GB", `أفضل ما يبلغه ${Q(pl.bestPct, "%", 1)}`)}${kpi("بديل: ملف ترحيل أكبر بـ", nf(pl.pagefileGB, 0), "GB", "يخفض النسبة لا الاستهلاك")}</div>${steps ? `<div class="list">${steps}</div>` : ""}${!pl.met && !pl.reachable ? `<div class="note">تحرير الحجز الخامل وحده لا يبلغ الهدف؛ الباقي يحتاج إغلاق برامج تعمل فعلًا أو جلسات خاملة.</div>` : ""}`, { cls: "c12", id: "commitPlan" });
+  const stepNote = x => {
+    if (x.kind === "models") return " · قد تعيد مهمةٌ تحميل النموذج بعد إخراجه";
+    const g = x.kind === "script" ? scriptOf(x.id) : null;
+    return g ? ` · ${procCount(g.n)} · يستعمل ${mbq(g.wsMB)} من ${mbq(g.commitMB)}${g.busy ? ` · <b>يعمل الآن</b> (${Q(g.cores, "نواة", 1)})` : ""}${g.session ? " · من جلسة Claude" : ""}<div><bdi dir="ltr" translate="no">${esc(g.path)}</bdi></div>` : "";
+  };
+  const steps = (pl.steps || []).map(x => `<div class="li"><span class="t">${x.kind === "script" ? `إغلاق سكربت <bdi dir="ltr" translate="no">${esc(x.name)}</bdi>` : x.kind === "models" ? `تفريغ النماذج المحمّلة في «${esc(x.name)}»` : x.kind === "docker" ? `إيقاف حاويات <bdi dir="ltr" translate="no">${esc(x.name)}</bdi>${x.pr ? ` (طلب ${x.pr} منتهٍ)` : ""}` : `تفريغ الحجز الخامل في «${esc(x.name)}»`}</span><span class="r">${stepAct(x)}</span><span class="d">يحرّر نحو ${Q(x.freeGB, "GB", 1)}، وبعده نحو ${Q(x.afterPct, "%", 1)}${stepNote(x)}</span></div>`).join("");
+  out += panel(`الوصول إلى ${pl.target ?? 85}% وهامش ${pl.headroom ?? 10} GB`, pl.target == null ? `<div class="empty">تعذّر الحساب</div>` : `<div class="kpis">${kpi("الآن", nf(cm.pct, 1), "%", `${Q(cm.usedGB, "", 1)} / ${Q(cm.limitGB, "GB", 1)}`, meter(cm.pct, thr?.commitWarn, thr?.commitBad))}${kpi("يلزم تحريره", pl.met ? "0" : nf(pl.needGB, 1), "GB", pl.met ? "تحت الهدف الآن" : "")}${kpi("الخامل القابل للتحرير", nf(pl.idleGB, 1), "GB", `أفضل ما يبلغه ${Q(pl.bestPct, "%", 1)}${pl.busyGB ? ` · وفي أعمال جارية ${Q(pl.busyGB, "GB", 1)}` : ""}`)}${kpi("بديل: ملف ترحيل أكبر بـ", nf(pl.pagefileGB, 0), "GB", "يخفض النسبة لا الاستهلاك")}</div>${steps ? `<div class="list">${steps}</div>` : ""}${!pl.met && !pl.reachable ? `<div class="note">تحرير الحجز الخامل وحده لا يبلغ الهدف؛ الباقي يحتاج إغلاق برامج تعمل فعلًا أو جلسات خاملة.</div>` : ""}${pl.met && steps ? `<div class="note">الهدف متحقق؛ هذه أكبر ما يمكن تحريره إن أردت.</div>` : ""}`, { cls: "c12", id: "commitPlan" });
   const cs = dk.containers || [];
   out += panel("حاويات Docker", dk.state === "ok" ? (cs.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>الحاوية</th><th>المشروع</th><th class="n">الذاكرة داخل WSL</th><th>طلب الدمج</th><th></th></tr></thead><tbody>${cs.map((c, i) => { const pr = c.pr, st = pr ? PR_AR[pr.state] || [pr.state, ""] : null, first = cs.findIndex(x => x.compose === c.compose) === i; return `<tr><td translate="no" class="minw-10"><bdi dir="ltr">${esc(c.name)}</bdi><div class="note"><bdi dir="ltr">${esc(c.status)}</bdi></div></td><td>${esc((cm.projects.find(p => p.id === c.project) || {}).name || "غير مصنّف")}</td><td class="n">${mbq(c.memMB)}</td><td>${pr ? `<span class="tag ${st[1]}">${pr.number ? pr.number + " · " : ""}${esc(st[0])}</span>` : "—"}</td><td>${c.compose && first ? `<button class="btn${stale.has(c.compose) ? " primary" : ""}" data-dockerstop="${esc(c.compose)}" data-dockerpr="${pr ? esc(pr.state) : ""}" title="إيقاف كل حاويات ${esc(c.compose)} (لا حذف)">إيقاف</button>` : ""}</td></tr>`; }).join("")}</tbody></table></div>` : `<div class="empty">لا حاويات تعمل</div>`) : `<div class="empty">${dk.state === "pending" ? "تُقرأ الحاويات الآن؛ حدّث الصفحة بعد لحظات" : esc(dk.why || "تعذّرت قراءة Docker")}</div>`, { cls: "c12", meta: "الذاكرة داخل الآلة الافتراضية؛ تعود إلى ويندوز تدريجيًا بعد الإيقاف" });
   return out;
@@ -1412,6 +1423,18 @@ async function dockerStop(t) {
   const project = t.dataset.dockerstop, done = /^(merged|closed)$/.test(t.dataset.dockerpr || "");
   if (!(await confirmDlg(`إيقاف حاويات «${project}»؟ تتوقف ولا تُحذف، ويعيدها docker start.${done ? "" : " طلب الدمج الذي تخدمه ليس منتهيًا؛ قد يقطع هذا عمل جلسة أخرى."}`, "أوقف", !done))) return;
   act(() => post("/api/docker-stop", { project }, true), `أُوقفت حاويات ${project}`);
+}
+async function scriptClose(t) {
+  const g = scriptOf(t.dataset.scriptclose);
+  if (!g) return toast("تغيّرت القائمة؛ حدّث الصفحة", true);
+  const mins = g.started ? Math.max(0, Math.round((Date.now() / 1000 - g.started) / 60)) : null, [v, u] = mbUnit(g.commitMB);
+  const text = `إغلاق السكربت ${g.name} كله (${procCount(g.n)})؟ يحرّر نحو ${v} ${u} من الالتزام.${mins != null ? ` بدأ قبل ${nf(mins)} دقيقة.` : ""}${g.busy ? " السكربت يعمل الآن، وسيضيع ما لم يحفظه من عمله." : `${g.cores == null ? " لم يُعرف هل يعمل الآن" : " لا يستعمل المعالج الآن"}، وقد يضيع ما لم يحفظه.`}${g.session ? " شغّلته جلسة Claude، وقد تكون تنتظر نتيجته." : ""}${g.path ? ` الملف: ${g.path}` : ""}`;
+  if (!(await confirmDlg(text, "أغلق السكربت", true))) return;
+  let r;
+  try { r = await post("/api/script-close", { key: g.key, seen: g.procs.map(p => ({ pid: p.pid, created: p.created })) }, true); } catch (e) { return toast("تعذّر: " + e.message, true); }
+  const [fv, fu] = mbUnit(r.freedMB);
+  toast(r.ok ? `أُغلق ${r.name} وحُرّر نحو ${fv} ${fu} من الالتزام` : `أُغلق ${procCount(r.closed)} من ${r.name}، وبقي ${procCount(r.remaining)}`, !r.ok);
+  show();
 }
 async function procClose(t) {
   const pid = Number(t.dataset.procclose), name = t.dataset.procname || "", created = t.dataset.proccreated || "", mb = Number(t.dataset.procmb) || 0;   // وقت الإنشاء كما رآه المالك: الخادم يرفض إن أُعيد استعمال المعرّف

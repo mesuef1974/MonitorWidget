@@ -54,6 +54,7 @@ jobs:
           python -X utf8 -B tests/webboot_check.py
           python -X utf8 -B tests/commitmap_check.py
           python -X utf8 -B tests/commitwatch_check.py
+          python -X utf8 -B tests/commitscripts_check.py
           python -X utf8 -B tests/sched_clock_check.py
           python -X utf8 -B tests/db_rollback_check.py
           python -X utf8 -B tests/db_task_clock_check.py

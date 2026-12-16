@@ -13,9 +13,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 SCANS = []
 EVENTS = []
+SAMPLES = []
 STATUS = [None]
 sys.modules["commitinfo"] = types.SimpleNamespace(scan=lambda with_cmd=False: (SCANS.pop(0) if SCANS else [], 0), status=lambda: STATUS[0])
-sys.modules["db"] = types.SimpleNamespace(add_event=lambda *a: EVENTS.append(a))
+sys.modules["db"] = types.SimpleNamespace(add_event=lambda *a: EVENTS.append(a), add_commit_sample=lambda *a: SAMPLES.append(a))
 import commitwatch as cw
 
 
@@ -56,8 +57,9 @@ class Level(unittest.TestCase):
         EVENTS.clear()
         ep = {"level": None}
         STATUS[0] = {"pct": 95.2, "usedGB": 58.8, "limitGB": 61.8}
+        SCANS[:] = [[row(1, "big.exe", 13600)]]
         for _ in range(3):
-            cw.watch_level([row(1, "big.exe", 13600)], 1000, lambda *a: EVENTS.append(a), ep)
+            cw.watch_level(1000, lambda *a: EVENTS.append(a), ep)
         STATUS[0] = None
         self.assertEqual(len(EVENTS), 1)
         self.assertEqual(EVENTS[0][1:4], ("commit", "error", "الالتزام بلغ 95%"))
@@ -73,6 +75,57 @@ class Level(unittest.TestCase):
         self.assertIn("big.exe: 13.3 GB", a["text"])
         self.assertEqual(cw.mini(95.0)["level"], "bad")   # المسح مخزَّن: لا مسح ثانٍ
         cw._top.update(at=None, top=None)
+
+
+class Rise(unittest.TestCase):
+    """الصعود السريع: من 70% إلى الامتلاء في دقيقتين يُنبَّه له قبل حدّ 90%."""
+
+    def st(self, used, limit=60.0):
+        return {"pct": round(100 * used / limit, 1), "usedGB": used, "limitGB": limit}
+
+    def test_fast_rise_is_forecast_and_slow_is_not(self):
+        h = []
+        self.assertIsNone(cw.forecast(h, 1000, self.st(36)))
+        self.assertAlmostEqual(cw.forecast(h, 1030, self.st(45)), 50.0)   # 9 GB في 30 ث، والباقي 15
+        h = []
+        for i, u in enumerate((40, 40.5, 41, 41.5)):
+            self.assertIsNone(cw.forecast(h, 1000 + 30 * i, self.st(u)))
+
+    def test_far_from_limit_falling_and_clock_back(self):
+        h = []
+        cw.forecast(h, 1000, self.st(5))
+        self.assertIsNone(cw.forecast(h, 1030, self.st(20)))     # 33%: بعيد
+        h = [(1000, 50.0)]
+        self.assertIsNone(cw.forecast(h, 1030, self.st(40)))     # ينخفض
+        self.assertIsNone(cw.forecast(h, 500, self.st(55)))      # ساعة رجعت: سجل جديد
+        self.assertEqual(h, [(500, 55.0)])
+
+    def test_event_once_and_level_still_fires(self):
+        EVENTS.clear()
+        cw._rise.update(job=[], event=None)
+        ep, add = {"level": None}, lambda *a: EVENTS.append(a)   # noqa: E731
+        got = [cw.watch_level(1000 + 30 * i, add, ep, self.st(u)) for i, u in enumerate((36, 45, 50, 58))]
+        cw._rise.update(job=[], event=None)
+        self.assertEqual(got, [None, "rise", None, "bad"])
+        self.assertIn("خلال نحو دقيقة", EVENTS[0][3])
+
+    def test_mini_warns_before_the_level(self):
+        cw._top.update(at=None, top=None)
+        SCANS[:] = [[row(1, "big.exe", 13600)]]
+        cw._rise["mini"] = [(cw.time.time() - 30, 36.0)]
+        STATUS[0] = self.st(45)
+        try:
+            a = cw.mini(75.0)
+        finally:
+            STATUS[0] = None
+            cw._rise["mini"] = []
+            cw._top.update(at=None, top=None)
+        self.assertEqual(a["level"], "warn")
+        self.assertIn("يرتفع بسرعة", a["text"])
+
+    def test_script_is_named(self):
+        SCANS[:] = [[{**row(i, "python.exe", 600), "cmd": r"python.exe C:\\w\\scan.py"} for i in range(1, 4)]]
+        self.assertEqual(cw.describe(cw._top_now()), "python.exe (3 عمليات): 1.8 GB، أكبرها scan.py: 1.8 GB")
 
 
 class Spikes(unittest.TestCase):

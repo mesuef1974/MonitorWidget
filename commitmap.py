@@ -3,6 +3,7 @@
     projects  تجميع التزام العمليات حسب المشروع بقواعد مطابقة على اسم البرنامج وسطر أمره (الابن يرث مشروع أبيه)
     idle      وسم «الحجز الخامل»: التزام كبير أضعاف مجموعة العمل، أو عملية تستعمل كرت الشاشة (CUDA يُحتسب في الالتزام)
     docker    حاويات Docker: مشروعها من مجلد compose، وذاكرتها داخل WSL، وحالة طلب الدمج الذي تخدمه (gh)
+    scripts   سكربتات بايثون الكبيرة (commitscripts): أكبر مستهلك في نوبات الالتزام، وتُغلق واحدًا واحدًا بتأكيد المالك
     plan      كم يلزم تحريره للنزول تحت الهدف، وما يبلغه تحرير الحجز الخامل، والبديل: ملف ترحيل أكبر (يخفض النسبة لا الاستهلاك)
 
 القراءة كلها بصلاحية المستخدم. ما يزيد على 300 ms (nvidia-smi وdocker وgit وgh) يُجمع في خيط خلفي يُطلقه الطلب حين تقدم
@@ -22,10 +23,13 @@ import threading
 import time
 
 import commitinfo
+import commitscripts
 import secure
 from paths import CNW, ROOT
 
-TARGET_PCT = 40                 # هدف المالك (7/11/2026): التزام دون 40%
+TARGET_PCT = 85                 # هدف المالك (16/12/2026، بدل 40%): التزام دون 85%
+HEADROOM_GB = 10                # وهامش لا يقل عن 10 GB؛ الأشد من الاثنين هو الهدف
+OPTIONAL_STEPS = 3              # خطوات تُعرض والهدف متحقق
 IDLE_RATIO = 4.0                # الالتزام ≥ 4 أضعاف مجموعة العمل
 IDLE_MIN_MB = 300               # وما دون ذلك لا يستحق الوسم
 GPU_TTL, DOCKER_TTL, PR_TTL = 30, 60, 600
@@ -137,27 +141,39 @@ def assign(rows, rules, depth=6):
 UNLOADABLE = re.compile(r"^(lm ?studio|lms|llama[-_ ]?server|ollama)", re.I)
 
 
-def is_idle(row):
-    """حجز كبير لا تستعمله العملية الآن: التزامها ≥ IDLE_MIN_MB و≥ IDLE_RATIO أضعاف مجموعة عملها."""
+def is_reserved(row):
+    """حجز كبير أغلبه غير مستعمل: التزام ≥ IDLE_MIN_MB و≥ IDLE_RATIO أضعاف مجموعة العمل. لا يعني أن العملية متوقفة."""
     c, ws = float(row.get("commitMB") or 0), float(row.get("wsMB") or 0)
     return c >= IDLE_MIN_MB and c >= IDLE_RATIO * max(ws, 1.0)
 
 
-def group(rows, owner, rules, gpu=frozenset(), containers=(), top=5):
-    """مشاريع مرتّبة تنازليًا بالالتزام: المجموع ومجموعة العمل والقابل للتحرير (الخامل أو كرت الشاشة) وأعلى العمليات وحاوياتها."""
+def is_idle(row, cores=None):
+    """حجز غير مستعمل في عملية لا تعمل الآن (دراسة 16/12: 4 من 6 عمليات وُسمت خاملة كانت تستعمل المعالج)."""
+    return is_reserved(row) and (cores is None or cores < commitscripts.BUSY_CORES)
+
+
+def group(rows, owner, rules, gpu=frozenset(), containers=(), top=5, cores=None, scripted=frozenset()):
+    """مشاريع مرتّبة تنازليًا بالالتزام: المجموع ومجموعة العمل والقابل للتحرير (الخامل أو كرت الشاشة) وأعلى العمليات وحاوياتها.
+    scripted: عمليات لها خطوة سكربت مستقلة؛ تُطرح من planMB هي والنماذج (modelMB: المحمّلة على الكرت، ولها خطوتها) حتى لا يُحسب تحريرها مرتين."""
+    cores = cores or {}
     meta = {r["id"]: r for r in rules}
     meta[OTHER["id"]] = OTHER
     acc = {}
     for r in rows:
         pid = r["pid"]
-        g = acc.setdefault(owner.get(pid, OTHER["id"]), {"commitMB": 0.0, "wsMB": 0.0, "freeMB": 0.0, "procs": [], "gpu": False, "unloadable": False})
-        idle, on_gpu = is_idle(r), pid in gpu
+        g = acc.setdefault(owner.get(pid, OTHER["id"]), {"commitMB": 0.0, "wsMB": 0.0, "freeMB": 0.0, "planMB": 0.0, "modelMB": 0.0, "procs": [], "gpu": False, "unloadable": False})
+        idle, on_gpu = is_idle(r, cores.get(pid)), pid in gpu
+        model = bool(on_gpu and UNLOADABLE.match(str(r.get("name") or "")))
         g["commitMB"] += float(r.get("commitMB") or 0)
         g["wsMB"] += float(r.get("wsMB") or 0)
         if idle or on_gpu:
             g["freeMB"] += float(r.get("commitMB") or 0)
+            if pid not in scripted and not model:
+                g["planMB"] += float(r.get("commitMB") or 0)
+        if model:
+            g["modelMB"] += float(r.get("commitMB") or 0)
         g["gpu"] = g["gpu"] or on_gpu
-        g["unloadable"] = g["unloadable"] or bool(on_gpu and UNLOADABLE.match(str(r.get("name") or "")))
+        g["unloadable"] = g["unloadable"] or model
         g["procs"].append({"pid": pid, "name": str(r.get("name") or ""), "commitMB": int(round(float(r.get("commitMB") or 0))),
                            "wsMB": int(round(float(r.get("wsMB") or 0))), "idle": idle, "gpu": on_gpu})
     cont = {}
@@ -172,7 +188,7 @@ def group(rows, owner, rules, gpu=frozenset(), containers=(), top=5):
         m = meta.get(pid_, {"id": pid_, "name": pid_})
         procs = sorted(g["procs"], key=lambda p: (-p["commitMB"], p["name"].lower(), p["pid"]))
         out.append({"id": pid_, "name": m["name"], "note": m.get("note", ""), "keep": bool(m.get("keep")), "commitMB": int(round(g["commitMB"])), "wsMB": int(round(g["wsMB"])),
-                    "freeMB": int(round(g["freeMB"])), "gpu": g["gpu"], "unloadable": g.get("unloadable", False), "count": len(procs), "procs": procs[:top],
+                    "freeMB": int(round(g["freeMB"])), "planMB": int(round(g.get("planMB", 0))), "modelMB": int(round(g.get("modelMB", 0))), "gpu": g["gpu"], "unloadable": g.get("unloadable", False), "count": len(procs), "procs": procs[:top],
                     "containers": {"count": cont.get(pid_, {}).get("count", 0), "memMB": int(round(cont.get(pid_, {}).get("memMB", 0)))}})
     return sorted(out, key=lambda p: (p["id"] == OTHER["id"], -p["commitMB"], p["name"]))
 
@@ -192,28 +208,33 @@ def stale_compose(containers):
     return sorted(acc.values(), key=lambda g: (-g["memMB"], g["compose"]))
 
 
-def plan(st, projects, target=TARGET_PCT, containers=()):
-    """كم يلزم تحريره للنزول تحت الهدف، وخطوات بالأكبر أولًا حتى يكفي: الحجز الخامل لكل مشروع، ثم حاويات طلبات منتهية
-    (ذاكرتها داخل WSL تعود إلى ويندوز تدريجيًا). other وتطبيق Claude والمشاريع keep لا تدخل الخطوات. والبديل: ملف ترحيل أكبر."""
+def plan(st, projects, target=TARGET_PCT, containers=(), scripts=(), headroom=HEADROOM_GB):
+    """كم يلزم تحريره لبلوغ الهدف (نسبة target وهامش headroom معًا)، وخطوات حتى يكفي.
+    الآمن أولًا وبالأكبر: الحجز الخامل لكل مشروع، وسكربت لا يعمل، وحاويات طلبات منتهية (ذاكرتها داخل WSL تعود إلى ويندوز
+    تدريجيًا). ثم ما له كلفة (busy): سكربت يعمل الآن، ونموذج محمّل قد تعيده مهمة؛ لا يدخل idleGB ولا reachable.
+    غير المصنّف وتطبيق Claude والمرصد نفسه والمشاريع keep لا تدخل إلا بسكربتاتها. والبديل: ملف ترحيل أكبر."""
     used, limit = float(st.get("usedGB") or 0), float(st.get("limitGB") or 0)
     if limit <= 0:
         return None
-    need = max(0.0, used - limit * target / 100.0)
-    cands = [{"kind": "idle", "id": p["id"], "name": p["name"], "mb": p["freeMB"]}
-             for p in projects if p["freeMB"] > 0 and p["id"] not in (OTHER["id"], "claude") and not p.get("keep")]
+    need = max(0.0, used - max(0.0, min(limit * target / 100.0, limit - headroom)))
+    cands = [{"kind": "idle", "id": p["id"], "name": p["name"], "mb": p.get("planMB", p["freeMB"])}
+             for p in projects if p.get("planMB", p["freeMB"]) > 0 and p["id"] not in (OTHER["id"], "claude", "monitor") and not p.get("keep")]
     cands += [{"kind": "docker", "id": g["project"], "name": g["compose"], "mb": g["memMB"], "pr": g["pr"].get("number")}
               for g in stale_compose(containers) if g["memMB"] > 0]
-    cands.sort(key=lambda c: -c["mb"])
+    cands += [{"kind": "script", "id": g["key"], "name": g["name"], "mb": g["commitMB"], "busy": g["busy"]} for g in scripts]
+    cands += [{"kind": "models", "id": p["id"], "name": p["name"], "mb": p["modelMB"], "busy": True} for p in projects if p.get("modelMB", 0) > 0 and not p.get("keep")]
+    cands.sort(key=lambda c: (bool(c.get("busy")) and need > 0, -c["mb"]))
     steps, got = [], 0.0
     for c in cands:
-        if got >= need and steps:
+        if got >= need if need > 0 else len(steps) >= OPTIONAL_STEPS:
             break
         got += c["mb"] / 1024.0
-        steps.append({**{k: v for k, v in c.items() if k != "mb"}, "freeGB": round(c["mb"] / 1024.0, 2), "afterPct": round(100.0 * (used - got) / limit, 1)})
-    idle_total = sum(c["mb"] for c in cands) / 1024.0
-    return {"target": target, "needGB": round(need, 2), "met": need <= 0, "steps": steps, "idleGB": round(idle_total, 2),
-            "reachable": idle_total >= need, "bestPct": round(100.0 * max(0.0, used - idle_total) / limit, 1),
-            "pagefileGB": round(max(0.0, used / (target / 100.0) - limit), 1)}
+        steps.append({**{k: v for k, v in c.items() if k != "mb"}, "freeGB": round(c["mb"] / 1024.0, 2), "afterPct": round(100.0 * max(0.0, used - got) / limit, 1)})
+    idle_total = sum(c["mb"] for c in cands if not c.get("busy")) / 1024.0
+    busy_total = sum(c["mb"] for c in cands if c.get("busy")) / 1024.0
+    return {"target": target, "headroom": headroom, "needGB": round(need, 2), "met": need <= 0, "steps": steps, "idleGB": round(idle_total, 2),
+            "busyGB": round(busy_total, 2), "reachable": idle_total >= need, "bestPct": round(100.0 * max(0.0, used - idle_total) / limit, 1),
+            "pagefileGB": round(max(0.0, max(used / (target / 100.0), used + headroom) - limit), 1)}
 
 
 # ------------------------------------------------------------------ Docker (نقية للتحليل)
@@ -276,13 +297,24 @@ def _tool(fixed, name, elevated):
     return None if elevated else shutil.which(name)
 
 
+def parse_pmon(text):
+    """معرّفات عمليات الحوسبة الخالصة (النوع C) من nvidia-smi pmon. كل برنامج يرسم على الشاشة نوعه C+G، وquery-compute-apps تسرده
+    أيضًا: كان مستكشف ويندوز ونافذة المرصد يُعدّان قابلين للتحرير (دراسة 16/12)."""
+    out = set()
+    for line in (text or "").splitlines():
+        f = line.split()
+        if len(f) >= 3 and f[0].isdigit() and f[1].isdigit() and f[2] == "C":
+            out.add(int(f[1]))
+    return out
+
+
 def _gpu_pids():
-    """معرّفات العمليات التي تستعمل كرت الشاشة (nvidia-smi يعمل بلا مسؤول)."""
+    """معرّفات العمليات التي تحسب على كرت الشاشة (nvidia-smi يعمل بلا مسؤول)."""
     exe = _tool(NVIDIA_SMI, "nvidia-smi", secure.is_admin())
     if not exe:
         return set()
-    code, out = _run([exe, "--query-compute-apps=pid", "--format=csv,noheader"], timeout=10)
-    return {int(x) for x in re.findall(r"\d+", out)} if code == 0 else set()
+    code, out = _run([exe, "pmon", "-c", "1"], timeout=10)
+    return parse_pmon(out) if code == 0 else set()
 
 
 def _pr_for_dir(d):
@@ -480,6 +512,22 @@ def known_compose(project):
     return isinstance(project, str) and any(c.get("compose") == project for c in snap.get("containers", []))
 
 
+# ------------------------------------------------------------------ السكربتات
+_cpu_prev, _cpu_lock = {}, threading.Lock()
+
+
+def scripts_of(rows, rules, cores=None, min_mb=commitscripts.MIN_MB):
+    """مجموعات السكربتات القابلة للعرض: بلا المرصد نفسه ولا مشاريع keep."""
+    return commitscripts.groups(rows, cores, {r["pid"]: classify(r, rules) for r in rows}, {"monitor"} | {r["id"] for r in rules if r.get("keep")}, min_mb)
+
+
+def scripts_live(min_mb=commitscripts.MIN_MB):
+    """المجموعات الآن من مسح جديد: يستعملها مسار الإغلاق قبل التأكيد وبعده (min_mb=0: ما بقي من سكربت أُغلق بعضه قد يصغر)."""
+    rules = load_rules()
+    rows, _ = commitinfo.scan(with_cmd=True)
+    return scripts_of(rows, rules, min_mb=min_mb)
+
+
 # ------------------------------------------------------------------ الحمولة
 def payload(target=TARGET_PCT, rows=None, st=None, rules=None, gpu=None, docker=None):
     """حمولة GET /api/commit-map. المعاملات للحقن في الاختبارات؛ بدونها تُقرأ الحالة الحية ويُطلق الجامع الخلفي."""
@@ -492,10 +540,13 @@ def payload(target=TARGET_PCT, rows=None, st=None, rules=None, gpu=None, docker=
     docker = _state["docker"][1] if docker is None else docker
     owner = assign(rows, rules)
     containers = (docker or {}).get("containers", []) if (docker or {}).get("state") == "ok" else []
-    projects = group(rows, owner, rules, gpu, containers)
+    with _cpu_lock:
+        cores = commitscripts.rates(rows, _cpu_prev, time.monotonic(), time.time())
+    scripts = scripts_of(rows, rules, cores)
+    projects = group(rows, owner, rules, gpu, containers, cores=cores, scripted={p["pid"] for g in scripts for p in g["procs"]})
     out = {"ok": True, "now": int(time.time())}
     out.update({k: st.get(k) for k in ("usedGB", "limitGB", "pct")})
-    out.update({"projects": projects, "plan": plan(st, projects, target, containers), "stale": stale_compose(containers), "gpuKnown": bool(gpu) or _state["gpu"][0] > 0,
+    out.update({"projects": projects, "scripts": scripts, "plan": plan(st, projects, target, containers, scripts), "stale": stale_compose(containers), "gpuKnown": bool(gpu) or _state["gpu"][0] > 0,
                 "docker": docker or {"state": "pending"}})
     return out
 

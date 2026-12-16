@@ -223,7 +223,7 @@
   }
  ],
  "plan": {
-  "target": 40,
+  "target": 85,
   "needGB": 15.62,
   "met": false,
   "steps": [
@@ -241,12 +241,22 @@
     "pr": 1384,
     "freeGB": 0.41,
     "afterPct": 53.5
+   },
+   {
+    "kind": "script",
+    "id": "c:\\temp\\claude\\s\\1\\scan.py",
+    "name": "scan.py",
+    "busy": true,
+    "freeGB": 17.87,
+    "afterPct": 25.0
    }
   ],
   "idleGB": 8.12,
   "reachable": false,
   "bestPct": 53.5,
-  "pagefileGB": 39.0
+  "pagefileGB": 39.0,
+  "headroom": 10,
+  "busyGB": 17.87
  },
  "stale": [
   {
@@ -317,5 +327,27 @@
     "pr": null
    }
   ]
- }
+ },
+ "scripts": [
+  {
+   "key": "c:\\temp\\claude\\s\\1\\scan.py",
+   "name": "scan.py",
+   "path": "C:\\Temp\\claude\\s\\1\\scan.py",
+   "session": true,
+   "n": 61,
+   "commitMB": 18300,
+   "wsMB": 5700,
+   "cores": 12.4,
+   "busy": true,
+   "started": 1795000000,
+   "closable": true,
+   "procs": [
+    {
+     "pid": 901,
+     "name": "python.exe",
+     "created": "134000000000000000"
+    }
+   ]
+  }
+ ]
 }
