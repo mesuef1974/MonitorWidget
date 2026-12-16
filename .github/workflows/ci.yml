@@ -77,7 +77,31 @@ jobs:
           python -X utf8 -B tests/netaudit_check.py
           python -X utf8 -B tests/collector_writers_check.py
           python -X utf8 -B tests/evtitle_check.py
+          python -X utf8 -B tests/health_score_regression.py
+          python -X utf8 -B tests/reliab_check.py
+          python -X utf8 -B tests/selfwatch_check.py
+          python -X utf8 -B tests/diskio_collect_check.py
+          python -X utf8 -B tests/appearance_regression.py
           python -X utf8 -B tests/check_all.py
+      # شبكة أمان الحذف والبيانات (مراجعة 16/12 البند 9): ما يحذف ملفًا أو يحجره أو يرحّل القاعدة لا يُدمج قبل نجاحها.
+      # مكتبة SQLite الخاصة خارج المستودع؛ تُنزَّل من sqlite.org وتُرفض إن خالفت البصمة المثبّتة في sqlite_runtime.py
+      - uses: actions/cache@v4
+        with: { path: runtime/sqlite, key: "sqlite-${{ hashFiles('sqlite_runtime.py', 'tests/fetch_sqlite.py') }}" }
+      - name: Private SQLite
+        shell: bash
+        run: python -X utf8 -B tests/fetch_sqlite.py
+      - name: Deletion, quarantine and migration safety
+        shell: bash
+        run: |
+          python -X utf8 -B tests/sqlite_runtime_check.py
+          python -X utf8 -B tests/db_ops_regressions.py
+          python -X utf8 -B tests/quarantine_regression.py
+          python -X utf8 -B tests/space_safety_check.py
+          python -X utf8 -B tests/data_safety_check.py
+          python -X utf8 -B tests/winold_task_check.py
+          python -X utf8 -B tests/elevated_clean_task_check.py
+          python -X utf8 -B tests/elevated_execution_check.py
+          python -X utf8 -B tests/deployment_agent_check.py
 
   # دوال widget.ps1 وidentity.ps1 النقية (مستخرجة عبر AST؛ لا نافذة ولا إعدادات)
   pester:

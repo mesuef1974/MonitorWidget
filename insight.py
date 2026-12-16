@@ -626,7 +626,7 @@ def _merge_commit_alerts(rows, window=COMMIT_MERGE_S, cap=ALERT_LOG_MAX):
     في عنوانها، وصفوف المصادر الأخرى لا تُمسّ. يعيد [{ts, source, sev, title, detail}] بحدّ cap."""
     out, head, merged = [], None, {}
     for ts, src, sev, title, detail in rows:
-        if src == "commit":
+        if src == "commit" and " قفز " in title:   # حدث المستوى «الالتزام بلغ 95%» ليس قفزة فلا تبتلعه قفزة أحدث منه
             if head is not None and 0 <= head["ts"] - ts < window:
                 merged[id(head)] = merged.get(id(head), 0) + 1
                 continue
@@ -672,6 +672,9 @@ def _ar_folders(n):
 
 
 OLDBAK_MIN_GB = 0.1  # نسخ تنظيف قديمة أصغر من نحو 100 MB لا تُعرض توصية: حذفها لا يغيّر شيئًا
+
+
+REL_WARN_PTS = 9     # بطاقة الاعتمادية من خصم 6 نقاط فأكثر (إغلاقان مفاجئان أو 6 تجمّدات في 7 أيام)
 
 
 class _Skip(Exception):
@@ -781,6 +784,13 @@ def advice_payload(m, extra, maint):
             add("battpolicy", "warn", "الجهاز لا يحمي عملك عند فراغ البطارية",
                 ("السبات معطّل في ويندوز، فالجهاز ينطفئ عند %s%% أو قبلها ويضيع ما لم يُحفظ. فعّل السبات وارفع الحدّ الحرج (12%% مثلًا)." % (crit.get("level") or 5))
                 if crit["risk"] == "hibernate_off" else crit["riskText"], None, "power")
+    except Exception:
+        errlog.swallowed()
+    try:
+        import reliab
+        pts, why, _at, _stale = health_score.reliability_part(reliab.snapshot(db), time.time())
+        if pts is not None and pts <= REL_WARN_PTS:
+            add("reliab", "bad" if pts == 0 else "warn", "الجهاز يتعثّر هذا الأسبوع", why + ". الأوقات والتفاصيل في «الاعتمادية والأحداث» بصفحة الصحة.", None, "health")
     except Exception:
         errlog.swallowed()
     if hw.get("pendingReboot"):

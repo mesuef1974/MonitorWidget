@@ -1,7 +1,7 @@
 """رصد قفزات الالتزام لكل عملية: يسجّل حدثًا حين يرتفع التزام عملية فجأة (حادثة 8011: حجز يتأرجح بين 52 و700 MB).
 
 يعمل داخل agent.py كل 30 ثانية بصلاحية المستخدم (commitinfo.scan بلا سطر الأمر). لكل عملية (pid، اسم) تُحفظ قياسات آخر
-WINDOW_S ثانية في الذاكرة؛ إن زاد آخر قياس عن أدنى قياس في النافذة بمقدار JUMP_MB سُجّل حدث في جدول events (مصدره commit)
+WINDOW_S ثانية في الذاكرة؛ إن زاد آخر قياس عن أدنى قياس في النافذة بمقدار JUMP_MB (أو JUMP_FAR_MB والالتزام الكلي بعيد عن الحدّ، انظر worth) سُجّل حدث في جدول events (مصدره commit)
 باسم العملية ومشروعها، وبحدّ حدث واحد لكل اسم كل COOLDOWN_S. لا لوحة ولا ويدجت ولا كتابة غير جدول الأحداث.
 العملية الجديدة لا قياس سابق لها فلا تُعدّ قفزة في أول قياس. الدوال update/find_spikes/emit نقية وتُختبر معزولة.
 
@@ -15,8 +15,9 @@ import commitinfo
 
 INTERVAL = 30
 WINDOW_S = 300
-JUMP_MB = 300
-COOLDOWN_S = 1800
+JUMP_MB = 500           # القفزة التي تهمّ حين يقترب الالتزام الكلي من حدّه (commitWarn فأعلى): تنبيه
+JUMP_FAR_MB = 2000      # والالتزام بعيد عن الحدّ لا تُسجَّل إلا القفزة الكبيرة، ومعلومةً لا تنبيهًا
+COOLDOWN_S = 3600
 REARM_PAD = 5    # تنتهي النوبة حين يهبط الالتزام تحت حدّ التنبيه بهذا القدر، فالتأرجح حوله لا يكرّر الحدث
 TOP_TTL = 30     # أكبر مستهلك في mini(): المسح لا يُعاد مع كل طلب من الويدجت
 
@@ -54,16 +55,25 @@ def find_spikes(hist, jump_mb=JUMP_MB):
     return out
 
 
-def emit(spikes, now, last, add_event, project_of, cooldown=COOLDOWN_S):
+def worth(spikes, pct, warn):
+    """(القفزات التي تستحق حدثًا، شدّتها). مراجعة 16/12 البند 10: 529 تنبيه قفزة في 14 يومًا، وثلاثة أرباعها والالتزام الكلي
+    دون 85% فلا خطر منها. مستوى كلي غير معروف يُعامل كأنه قريب من الحدّ: لا يُخفى تنبيه بسبب قياس ناقص."""
+    if pct is None or pct >= warn:
+        return [s for s in spikes if s["delta"] >= JUMP_MB], "warn"
+    return [s for s in spikes if s["delta"] >= JUMP_FAR_MB], "info"
+
+
+def emit(spikes, now, last, add_event, project_of, cooldown=COOLDOWN_S, sev="warn"):
     """يسجّل حدثًا لكل اسم لم يُسجَّل له حدث خلال cooldown؛ يعيد عدد الأحداث."""
     n = 0
     for s in spikes:
-        prev = last.get(s["name"])
+        key = (sev, s["name"])   # معلومةٌ سُجّلت والالتزام منخفض لا تُسكت تنبيهًا بعد اقترابه من الحدّ
+        prev = last.get(key)
         if prev is not None and now - prev < cooldown:
             continue
-        last[s["name"]] = int(now)
+        last[key] = int(now)
         proj = project_of(s["pid"]) or "غير مصنّف"
-        add_event(now, "commit", "warn", "الالتزام: %s قفز %d MB" % (s["name"], round(s["delta"])),
+        add_event(now, "commit", sev, "الالتزام: %s قفز %d MB" % (s["name"], round(s["delta"])),
                   "من %d إلى %d MB خلال نحو %d ثانية. المشروع: %s (pid %s)" % (round(s["from"]), round(s["to"]), round(s["secs"]), proj, s["pid"]))
         n += 1
     return n
@@ -174,5 +184,10 @@ def job():
         errlog.swallowed()   # تنبيه المستوى لا يوقف رصد القفزات
     update(_hist, rows, now)
     sp = find_spikes(_hist)
-    n = emit(sp, now, _last, db.add_event, _project_of) if sp else 0
+    n = 0
+    if sp:
+        import alertcfg
+        st = commitinfo.status()
+        sp, sev = worth(sp, st["pct"] if st else None, alertcfg.get()["mem"]["commitWarn"])
+        n = emit(sp, now, _last, db.add_event, _project_of, sev=sev)
     return "%d عملية%s" % (len(rows), (" | قفزة %s +%d MB" % (sp[0]["name"], round(sp[0]["delta"]))) if sp else "") + (" | حدث" if n else "")

@@ -187,17 +187,41 @@ def get_json(key, default=None):
 
 
 TASK_FUTURE_SLACK = 600   # ثوانٍ: فرق ساعة مقبول بين قراءة المجدول وكتابة الحدث
+TASK_RUNNING = 267009     # 0x41301: ما زالت تعمل، فلا نتيجة تُسجَّل بعد
+TASK_OK_EVERY = 20 * 3600  # نجاح متكرّر للمهمة نفسها يُسجَّل مرة كل هذه المدة؛ المهمة اليومية تبقى كل تشغيلاتها
+
+
+def _task_severity(task):
+    """شدّة حدث المهمة بالحكم نفسه الذي تحكم به درجة الصحة (health_score.task_ok): كان 0x800710E0 سليمًا هناك وفشلًا هنا."""
+    import health_score
+    code = task.get("result")
+    if code is None:
+        return "info"
+    if code == 0:
+        return "ok"
+    if code == 267014:
+        return "warn"
+    return "info" if health_score.task_ok(task) else "bad"
+
+
+def _repeated_ok(ts, title):
+    """True إن كان آخر حدث للمهمة خلال TASK_OK_EVERY نجاحًا أيضًا: لا خبر جديد. النجاح بعد فشل يُسجَّل دائمًا لأنه يُنهي الفشل."""
+    with _lock:
+        r = conn().execute("SELECT severity FROM events WHERE ts>? AND ts<=? AND source='task' AND title=? ORDER BY ts DESC LIMIT 1",
+                           (int(ts) - TASK_OK_EVERY, int(ts), title)).fetchone()
+    return bool(r) and r[0] == "ok"
 
 
 def note_tasks(tasks, now=None):
     """Record a task's last run as an event once (dedup by ts+title).
+    مراجعة 16/12 البند 10: 84% من أحداث 14 يومًا كانت نجاح مهام تتكرّر كل دقائق. النجاح المتكرّر يُختصر (_repeated_ok)، والمهمة
+    الجارية لا تُسجَّل: حدثها بوقت البدء نفسه كان يحجب نتيجتها (القيد الفريد ts+source+title) فيضيع الفشل إن فشلت.
     A task that ran while the system clock was set forward keeps that LastRunTime in Task Scheduler until its next
     run (incident 14/11/2026: 26 tasks stamped 31/12/2026, 11 of them copied here and pinned to the top of the
     timeline). A last run later than now + TASK_FUTURE_SLACK is not recorded, and seeing one drops the future task
     events an earlier pass wrote. Returns the number of events dropped."""
     now = time.time() if now is None else now
     limit = int(now) + TASK_FUTURE_SLACK
-    sev = {0: "ok", 267014: "warn", 267009: "info", 267011: "info"}
     future = 0
     for t in tasks or []:
         if t.get("missing") or not t.get("last"):
@@ -209,10 +233,12 @@ def note_tasks(tasks, now=None):
             future += 1
             continue
         code = t.get("result")
-        s = sev.get(code, "bad") if code is not None else "info"
-        if code == 3 and t.get("group") == "clean":
-            s = "info"   # تخطٍّ بسبب قفل جولة أخرى (health_score.LOCK_SKIP)
+        if code == TASK_RUNNING:
+            continue
+        s = _task_severity(t)
         title = "مهمة: %s" % t.get("label", t.get("name"))
+        if s == "ok" and _repeated_ok(ts, title):
+            continue
         add_event(ts, "task", s, title, "النتيجة 0x%X" % (code & 0xFFFFFFFF) if code not in (None, 0) else "نجحت")
     return _drop_future_task_events(limit) if future else 0
 

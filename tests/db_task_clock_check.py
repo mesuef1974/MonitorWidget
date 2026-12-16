@@ -71,6 +71,43 @@ class TaskClockGuard(unittest.TestCase):
         db.note_tasks([task("تنظيف أسبوعي", past, 3, "clean"), task("فاشلة", past, 1), {"name": "x", "missing": True, "last": stamp(past)}])
         self.assertEqual(rows(), [(past, "مهمة: تنظيف أسبوعي", "info"), (past, "مهمة: فاشلة", "bad")])
 
+    def test_repeated_success_is_recorded_once_per_window(self):
+        # مراجعة 16/12 البند 10: مهمة كل دقيقتين كانت تكتب 570 نجاحًا في اليوم
+        for i in range(30):
+            db.note_tasks([task("مراقب", NOW + i * 120)], now=NOW + i * 120)
+        self.assertEqual(rows(), [(NOW, "مهمة: مراقب", "ok")])
+        later = NOW + db.TASK_OK_EVERY + 1
+        db.note_tasks([task("مراقب", later)], now=later)
+        self.assertEqual(len(rows()), 2)
+
+    def test_daily_task_keeps_every_run(self):
+        for d in range(3):
+            db.note_tasks([task("نسخ يومي", NOW + d * 86400)], now=NOW + d * 86400)
+        self.assertEqual(len(rows()), 3)
+
+    def test_failure_and_the_success_that_ends_it_are_always_recorded(self):
+        # selfwatch يعدّ الفشل منتهيًا حين يجد نجاحًا بعده، فلا يجوز اختصار ذلك النجاح
+        for i, code in enumerate((0, 0, 1, 1, 0, 0)):
+            db.note_tasks([task("مراقب", NOW + i * 120, code)], now=NOW + i * 120)
+        self.assertEqual([r[2] for r in rows()], ["ok", "bad", "bad", "ok"])
+
+    def test_running_task_does_not_hide_its_result(self):
+        # الحدث بوقت البدء نفسه: لو سُجّلت «جارية» لحجب القيد الفريد نتيجتها الفاشلة
+        db.note_tasks([task("طويلة", NOW, 267009)], now=NOW + 5)
+        self.assertEqual(rows(), [])
+        db.note_tasks([task("طويلة", NOW, 1)], now=NOW + 60)
+        self.assertEqual(rows(), [(NOW, "مهمة: طويلة", "bad")])
+
+    def test_severity_agrees_with_health_score(self):
+        import health_score
+        codes = sorted(health_score.TASK_OK - {db.TASK_RUNNING}) + [1, 3, 0xC000026B]
+        for i, code in enumerate(codes):
+            db.note_tasks([task("م%d" % i, NOW, code)], now=NOW)
+        got = {t: s for _, t, s in rows()}
+        for i, code in enumerate(codes):
+            self.assertEqual(got["مهمة: م%d" % i] != "bad", code in health_score.TASK_OK, hex(code))
+        self.assertEqual(got["مهمة: م%d" % codes.index(2147946720)], "info")     # 0x800710E0
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

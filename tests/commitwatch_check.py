@@ -89,7 +89,7 @@ class Spikes(unittest.TestCase):
         feed(h, [500, 505, 498, 510])
         self.assertEqual(cw.find_spikes(h), [])
         h = {}
-        feed(h, [100, 250, 399])    # +299 دون العتبة
+        feed(h, [100, 350, 599])    # +499 دون العتبة
         self.assertEqual(cw.find_spikes(h), [])
 
     def test_drop_after_spike_is_not_a_spike(self):
@@ -119,8 +119,32 @@ class Spikes(unittest.TestCase):
     def test_sorted_by_size(self):
         h = {}
         cw.update(h, [row(1, "a.exe", 50), row(2, "b.exe", 100)], 1000.0)
-        cw.update(h, [row(1, "a.exe", 400), row(2, "b.exe", 900)], 1030.0)
+        cw.update(h, [row(1, "a.exe", 600), row(2, "b.exe", 900)], 1030.0)
         self.assertEqual([s["name"] for s in cw.find_spikes(h)], ["b.exe", "a.exe"])
+
+
+class Worth(unittest.TestCase):
+    """مراجعة 16/12 البند 10: القفزة تنبيهٌ حين يقترب الالتزام الكلي من حدّه، ومعلومةٌ (الكبيرة وحدها) حين يبتعد."""
+    SP = [{"name": "big.exe", "delta": 2500}, {"name": "mid.exe", "delta": 700}, {"name": "small.exe", "delta": 400}]
+
+    def names(self, pct):
+        got, sev = cw.worth(self.SP, pct, 85)
+        return [s["name"] for s in got], sev
+
+    def test_levels(self):
+        self.assertEqual(self.names(40), (["big.exe"], "info"))
+        self.assertEqual(self.names(84.9), (["big.exe"], "info"))
+        self.assertEqual(self.names(85), (["big.exe", "mid.exe"], "warn"))
+        self.assertEqual(self.names(None), (["big.exe", "mid.exe"], "warn"))   # مستوى مجهول لا يُخفي تنبيهًا
+
+    def test_info_does_not_silence_a_later_warning(self):
+        EVENTS.clear()
+        last, add = {}, lambda *a: EVENTS.append(a)   # noqa: E731
+        sp = [{"name": "a.exe", "pid": 1, "from": 1, "to": 2501, "delta": 2500, "secs": 30}]
+        self.assertEqual(cw.emit(sp, 1000, last, add, lambda p: None, sev="info"), 1)
+        self.assertEqual(cw.emit(sp, 1060, last, add, lambda p: None, sev="warn"), 1)
+        self.assertEqual(cw.emit(sp, 1120, last, add, lambda p: None, sev="warn"), 0)
+        self.assertEqual([e[2] for e in EVENTS], ["info", "warn"])
 
 
 class Emit(unittest.TestCase):
@@ -181,6 +205,19 @@ class Job(unittest.TestCase):
         self.assertIn("حدث", msg)
         self.assertEqual(len(EVENTS), 1)
         self.assertEqual(EVENTS[0][1], "commit")
+
+    def test_job_ignores_mid_jump_when_commit_is_far_from_limit(self):
+        EVENTS.clear()
+        cw._hist.clear()
+        cw._last.clear()
+        SCANS[:] = [[row(1, "python.exe", 52)], [row(1, "python.exe", 700)]]
+        STATUS[0] = {"pct": 40.0, "usedGB": 24.0, "limitGB": 61.8}
+        try:
+            cw.job()
+            cw.job()
+        finally:
+            STATUS[0] = None
+        self.assertEqual(EVENTS, [])
 
 
 if __name__ == "__main__":
