@@ -106,7 +106,17 @@ def reliability_part(rel, now):
     return max(0, REL_MAX - lost), "في %d أيام: %s" % (REL_DAYS, why) if why else "لا حوادث في %d أيام" % REL_DAYS, at, False
 
 
-def build_score(metrics, tasks, probe_ts, hardware, updates_ts, updates, gpu, now, external=None, reliability=None):
+AUDIT_COST = 5   # خصم ثابت لا لكل ملف: ملف واحد يكفي لتنفيذ مرتفع، والعدد قد يبلغ الآلاف (20/11)
+
+
+def audit_problem(audit):
+    """سبب الخصم من خلاصة فحص الإقلاع (bootaudit.KEY)، أو None. لا خلاصة بعد أو فحص متخطّى (بلا صلاحية مسؤول) لا يخصم."""
+    if not isinstance(audit, dict) or audit.get("state") != "bad":
+        return None
+    return "فحص الإقلاع: %s ملف يكتبه المستخدم ويشغّله شيء مرتفع" % audit.get("violations")
+
+
+def build_score(metrics, tasks, probe_ts, hardware, updates_ts, updates, gpu, now, external=None, reliability=None, audit=None):
     hardware = hardware or {}
     parts = []
 
@@ -201,6 +211,9 @@ def build_score(metrics, tasks, probe_ts, hardware, updates_ts, updates, gpu, no
         sp -= 2; reasons.append("إعادة تشغيل معلّقة")
     if number(updates.get("n")) and updates["n"] > 0:
         sp -= min(3, updates["n"]); reasons.append("%s تحديث معلّق" % updates["n"])
+    audit_bad = audit_problem(audit)
+    if audit_bad:
+        sp -= AUDIT_COST; reasons.insert(0, audit_bad)
     add("sec", "الأمان والتحديثات", max(0, sp) if sec_known and sec_fresh else None, 10,
         "؛ ".join(reasons) if sec_known and sec_fresh and reasons else "سليم وفق القياسات المتاحة" if sec_known and sec_fresh
         else "قياس الأمان أو التحديثات قديم" if sec_known else "قياسات الأمان والتحديثات غير مكتملة",
@@ -224,4 +237,4 @@ def build_score(metrics, tasks, probe_ts, hardware, updates_ts, updates, gpu, no
     return {"score": result, "parts": parts, "probeTs": probe_ts, "coveragePct": coverage,
             "status": "complete" if coverage == 100 else "partial" if result is not None else "insufficient",
             "freshness": {"probeTs": probe_ts, "updatesTs": updates_ts, "gpuTs": gpu.get("ts")},
-            "scoringVersion": 3}
+            "scoringVersion": 4}

@@ -32,6 +32,17 @@ class ScoreTests(unittest.TestCase):
         r = self.run_score()
         self.assertEqual((r["score"], r["coveragePct"], r["status"]), (100, 100, "complete"))
 
+    def test_boot_audit_violation_costs_security_points(self):
+        sec = lambda r: next(p for p in r["parts"] if p["key"] == "sec")   # noqa: E731
+        for audit in (None, {"state": "ok", "violations": 0}, {"state": "skipped", "violations": 0}):
+            self.assertEqual(sec(self.run_score(audit=audit))["pts"], 10, audit)
+        for n in (1, 4669):   # خصم ثابت لا لكل ملف
+            r = self.run_score(audit={"state": "bad", "violations": n})
+            self.assertEqual((sec(r)["pts"], sec(r)["status"], r["coveragePct"], r["status"]), (5, "measured", 100, "complete"))
+            self.assertIn("فحص الإقلاع: %d" % n, sec(r)["why"])
+        r = self.run_score(audit={"state": "bad", "violations": 1}, updates={})
+        self.assertIsNone(sec(r)["pts"])   # بقية القياسات الناقصة تبقى ناقصة
+
     def test_unknowns_not_healthy(self):
         r = self.run_score(hardware={}, updates={}, gpu={})
         self.assertEqual(r["coveragePct"], 78)      # 90 من 115

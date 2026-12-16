@@ -23,6 +23,7 @@ PWSH = shutil.which("pwsh") or shutil.which("powershell")
 
 def _reset():
     ba._STATE.update(state="pending", ts=None, ms=None, checked=0, tasks=[], procs=[], files=[], error=None)
+    ba._ALERTED["v"] = None
 
 
 class ParseAndCount(unittest.TestCase):
@@ -59,11 +60,12 @@ class ParseAndCount(unittest.TestCase):
 class RunOnce(unittest.TestCase):
     def setUp(self):
         _reset()
-        self.events = []
+        self.events, self.stored = [], []
         self.mods = {"secure": types.SimpleNamespace(is_admin=lambda: True, SECURE_DIR="C:\\S", BIN="C:\\S\\bin"),
                      "paths": types.SimpleNamespace(CNW=0, PWSH="pwsh", ROOT="C:\\S\\app"),
                      "infra": types.SimpleNamespace(log=types.SimpleNamespace(info=lambda *a: None, warning=lambda *a: None)),
-                     "db": types.SimpleNamespace(add_event=lambda *a: self.events.append(a))}
+                     "db": types.SimpleNamespace(add_event=lambda *a: self.events.append(a),
+                                                  set_json=lambda k, v: self.stored.append((k, v["state"], v["violations"])))}
 
     def _run(self, stdout=b"", exc=None, admin=True):
         self.mods["secure"].is_admin = lambda: admin
@@ -77,7 +79,7 @@ class RunOnce(unittest.TestCase):
 
     def test_not_admin_is_skipped_without_scanning(self):
         st = self._run(exc=AssertionError("must not run"), admin=False)
-        self.assertEqual((st["state"], self.events), ("skipped", []))
+        self.assertEqual((st["state"], self.events, self.stored), ("skipped", [], [("boot_audit", "skipped", 0)]))
 
     def test_clean_scan_is_ok_without_alert(self):
         st = self._run(json.dumps({"tasks": [], "procs": [], "files": [], "checked": 40}).encode())
@@ -94,11 +96,20 @@ class RunOnce(unittest.TestCase):
         self.assertIn("(1)", title)
         self.assertIn("b.ps1", detail)
 
+    def test_same_violation_alerts_once_and_fix_clears_the_stored_result(self):
+        def out(pid, f):
+            return json.dumps({"tasks": [], "procs": [{"pid": pid, "name": "p", "unreadable": False, "bad": [f]}], "files": [], "checked": 1}).encode()
+        clean = json.dumps({"tasks": [], "procs": [], "files": [], "checked": 1}).encode()
+        for raw, alerts in ((out(1, "a"), 1), (out(2, "a"), 1), (out(2, "b"), 2), (clean, 2), (out(3, "b"), 3)):
+            self._run(raw)
+            self.assertEqual(len(self.events), alerts, raw)
+        self.assertEqual([s[1:] for s in self.stored], [("bad", 1)] * 3 + [("ok", 0), ("bad", 1)])
+
     def test_failures_are_reported_not_raised(self):
         for exc, out in ((subprocess.TimeoutExpired("pwsh", 1), b""), (None, b"garbage"), (None, b"")):
             st = self._run(out, exc)
             self.assertEqual(st["state"], "error", out)
-        self.assertEqual(self.events, [])
+        self.assertEqual((self.events, self.stored), ([], []))   # الفشل لا يمحو آخر نتيجة مكتملة
 
 
 @unittest.skipUnless(os.name == "nt" and PWSH, "Windows PowerShell checks")
@@ -117,6 +128,17 @@ class PowerShellFunctions(unittest.TestCase):
         out = self.ps("[string](Test-FileUnsafe $env:F) + ',' + [string](Test-FileUnsafe $env:S) + ',' + [string](Test-FileUnsafe $env:M)",
                       F=f, S=sysdll, M=os.path.join(d, "missing.dll"))
         self.assertEqual(out, "True,False,True")   # ما لا يُقرأ يُعدّ غير آمن
+
+    def test_missing_file_is_safe_only_where_users_cannot_plant_it(self):
+        d = tempfile.mkdtemp(prefix="mw_audit_")
+        win = os.environ.get("SystemRoot", r"C:\Windows")
+        cases = {"?" + os.path.join(win, "System32", "mw-none", "x.exe"): "True", "?" + os.path.join(win, "System32", "mw-none.exe"): "True",
+                 "?" + os.path.join(d, "none", "x.exe"): "False", "?no-such-tool.exe": "False", "?" + r"\\srv\share\x.exe": "False",
+                 "?" + os.path.join(win, "System32", "..", "System32", "mw-none.exe"): "False", os.path.join(win, "System32", "mw-none.exe"): "False"}
+        for entry, want in cases.items():
+            r = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-Command", ba.WRITABLE_PS + ba.MISSING_PS + "[string](Test-MissingSafe $env:E)"],
+                               env=dict(os.environ, E=entry), capture_output=True, timeout=60, check=False)
+            self.assertEqual(r.stdout.decode("utf-8", "replace").strip(), want, entry)
 
     def test_task_with_user_file_lists_it(self):
         d = tempfile.mkdtemp(prefix="mw_audit_")
