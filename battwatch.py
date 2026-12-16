@@ -45,7 +45,10 @@ def evaluate(ps, crit=None):
         return None
     act = (crit or {}).get("actionName") if isinstance(crit, dict) and crit.get("ok") else None
     text = "البطارية %d%%" % pct + (" ويبقى نحو %s" % _mins(sec) if sec is not None else "") + "؛ وصّل الشاحن"
-    text += "، فعند %d%% ينفّذ الجهاز «%s»." % (lvl, act) if act else "."
+    if act and crit.get("risk") == "hibernate_off":   # الإجراء المضبوط لا يُنفَّذ: لا يُوعد المالك بسبات لن يحدث (مراجعة 16/12)
+        text += " واحفظ عملك: السبات معطّل في ويندوز، فسينطفئ الجهاز عند %d%% أو قبلها." % lvl
+    else:
+        text += "، فعند %d%% ينفّذ الجهاز «%s»." % (lvl, act) if act else "."
     return {"level": level, "pct": pct, "secLeft": sec, "critLevel": lvl, "text": text}
 
 

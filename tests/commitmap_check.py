@@ -91,6 +91,15 @@ class Classify(unittest.TestCase):
         self.assertEqual(owner[12], "dictate")
         self.assertEqual(owner[50], "other")
 
+    def test_windows_is_inherited_by_system_programs_only(self):
+        # مراجعة 16/12: كل ما يبدأ من المجدول أو المتجر أبوه svchost؛ لا يُنسب إلى ويندوز لذلك
+        sysroot = cm._SYS
+        rows = [row(1, "svchost.exe", 10, 10), row(2, "pythonw.exe", 13597, 5014, r"C:\Py\pythonw.exe scan.py", ppid=1),
+                row(3, "python.exe", 900, 900, "python -c pass", ppid=2), row(4, "WmiPrvSE.exe", 9, 9, '"' + sysroot + r'\system32\wbem\wmiprvse.exe"', ppid=1),
+                row(5, "SgrmBroker.exe", 5, 5, "", ppid=1), row(6, "claude.exe", 5, 5, "", ppid=1), row(7, "node.exe", 5, 5, "node x", ppid=6)]
+        o = cm.assign(rows, R)
+        self.assertEqual([o[i] for i in (1, 2, 3, 4, 5, 6, 7)], ["windows", "other", "other", "windows", "windows", "claude", "claude"])
+
     def test_parent_cycle_does_not_hang(self):
         rows = [row(1, "a.exe", 1, 1, ppid=2), row(2, "b.exe", 1, 1, ppid=1)]
         self.assertEqual(cm.assign(rows, R), {1: "other", 2: "other"})

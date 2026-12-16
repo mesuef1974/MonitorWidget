@@ -111,7 +111,8 @@ def run_scan_big():
     except Exception:
         errlog.swallowed()
     finally:
-        state["big"] = False
+        if not _big_lock.locked():   # تخطّى لأن مسحًا آخر جارٍ: العلم له
+            state["big"] = False
 
 
 def clean(kind, dry=True, src="manual", early=False, prog=None, exp=None):
@@ -603,14 +604,25 @@ def _root_rows(ts, deadline):
     return rows
 
 
+_big_lock = threading.Lock()
+
+
 def scan_big(budget=900):
     """Slow whole-volume pass (daily). Partial results are flagged, never presented as exact.
     يعمل الخيط بوضع الخلفية (أولوية قرص منخفضة جدًا، البند 36 من المجلس 19/11)، ويعيد مدته وذروة القرص الكلية في نافذته
     (من io_min) فتُحفظ في تفاصيل المهمة وسجل job_runs، ويُعرف هل زاحم المسحُ القرصَ أم لا."""
     import procprio
-    t0 = time.time()
-    with procprio.background_thread() as low:
-        n = _scan_big(budget)
+    # مراجعة 16/12: مهمة الوكيل وscan_if_due في الجامع كانتا تمسحان معًا (الثانية لا ترى الأولى حتى تكتب صفوفها)
+    if not _big_lock.acquire(blocking=False):
+        return "مسح آخر جارٍ؛ تُخطّي"
+    try:
+        state["big"] = True
+        t0 = time.time()
+        with procprio.background_thread() as low:
+            n = _scan_big(budget)
+    finally:
+        state["big"] = False
+        _big_lock.release()
     return "%d بندًا في %.0f ث%s؛ %s" % (n, time.time() - t0, "" if low else " (بلا وضع الخلفية)", _disk_peak(t0, time.time()))
 
 

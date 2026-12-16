@@ -42,6 +42,8 @@ class Evaluate(unittest.TestCase):
         self.assertEqual(a, {"level": "bad", "pct": 14, "secLeft": 372, "critLevel": 5,
                              "text": "البطارية 14% ويبقى نحو 6 دقائق؛ وصّل الشاحن، فعند 5% ينفّذ الجهاز «إيقاف تشغيل»."})
         self.assertEqual(bw.evaluate(ps(12), {"ok": False})["text"], "البطارية 12%؛ وصّل الشاحن.")
+        off = dict(CRIT, actionName="سبات", risk="hibernate_off")   # مراجعة 16/12: لا وعد بسبات معطّل
+        self.assertEqual(bw.evaluate(ps(12), off)["text"], "البطارية 12%؛ وصّل الشاحن واحفظ عملك: السبات معطّل في ويندوز، فسينطفئ الجهاز عند 5% أو قبلها.")
         self.assertEqual([bw._mins(s) for s in (20, 60, 120, 600, 660)], ["دقيقة", "دقيقة", "دقيقتين", "10 دقائق", "11 دقيقة"])
 
 

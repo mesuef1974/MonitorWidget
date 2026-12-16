@@ -1645,6 +1645,28 @@ class SpaceReviewFixes(unittest.TestCase):
             self.sp.run_scan_big()
         self.assertFalse(self.sp.state["big"])
 
+    def test_second_scan_big_is_skipped_and_keeps_the_first_flag(self):
+        # مراجعة 16/12: الوكيل والجامع كانا يمسحان القرص كله معًا
+        calls = []
+
+        def inner(budget):
+            calls.append(budget)
+            self.assertTrue(self.sp.state["big"])
+            self.assertIn("تُخطّي", self.sp.scan_big())
+            self.sp.run_scan_big()
+            self.assertTrue(self.sp.state["big"])
+            return 1
+        with patch.object(self.sp, "_scan_big", inner), patch.object(self.sp, "_disk_peak", return_value=""):
+            self.sp.scan_big()
+        self.assertEqual(len(calls), 1)
+        self.assertFalse(self.sp.state["big"])
+        self.assertFalse(self.sp._big_lock.locked())
+
+    def test_log_file_per_process(self):
+        import infra
+        self.assertEqual([infra.log_name(a) for a in (r"C:\x\server.py", "C:/x/Agent.py", "collector.py", None)],
+                         ["server.log", "agent.log", "tools.log", "tools.log"])
+
     def test_started_background_delete_writes_no_audit_row_from_clean(self):
         def no_db():
             raise AssertionError("clean() must not audit a started background job")

@@ -116,6 +116,33 @@ class Contracts(unittest.TestCase):
         self.assertLess(main.index("Protect-SecureRoot"), main.index("New-Item -ItemType Directory -Force -Path $state"))
         self.assertLess(main.index("Protect-SecureRoot"), main.index("$tip = Sync-Mirror"))
 
+    def test_bin_scripts_follow_the_deployed_commit(self):
+        # مراجعة 16/12: bin كان يبقى قديمًا بعد النشر بلا أي إشارة
+        body = _function("Update-Bin")
+        src = open(os.path.join(ROOT, "build_secure_install.py"), encoding="utf-8-sig").read()
+        names = re.findall(r'"([\w.]+)": os\.path\.join\(ROOT', src)
+        self.assertEqual(len(names), 6)
+        for n in names:
+            self.assertIn("'" + n + "'", body)
+        self.assertIn("Join-Path $app $n", body)   # من الالتزام المنشور لا من مجلد المستخدم
+        self.assertNotIn("$src", body)
+        main = SCRIPT[SCRIPT.index("$code = 1"):]
+        self.assertLess(main.index("Install-Code $commit"), main.index("Update-Bin"))
+        self.assertLess(main.index("Update-Bin"), main.index("Assert-SecureTree"))
+        self.assertIn("conhost.exe", _function("Set-AdminProbeTask"))
+
+    def test_generated_installer_matches_template_and_sources(self):
+        import hashlib
+        inst = open(os.path.join(ROOT, "install_secure_2026-10-24.ps1"), encoding="utf-8-sig").read()
+        src = open(os.path.join(ROOT, "build_secure_install.py"), encoding="utf-8-sig").read()
+        self.assertIn("$env:PSModulePath", src)
+        self.assertIn('-Argument "--headless `"$pwsh`" -NoProfile -WindowStyle Hidden', inst)
+        for n, h in re.findall(r"'([\w.]+)' = '([0-9A-F]{64})'", inst):
+            with open(os.path.join(ROOT, n), "rb") as fh:
+                raw = fh.read().replace(b"\r\n", b"\n")
+            # نهايات الأسطر في نسخة العمل تتبع إعداد git؛ البصمة المولَّدة على إحدى الصورتين
+            self.assertIn(h, {hashlib.sha256(x).hexdigest().upper() for x in (raw, raw.replace(b"\n", b"\r\n"))}, n)
+
     def test_result_is_written_in_the_protected_folder(self):
         self.assertIn("$resultFile = Join-Path $state 'last_result.txt'", SCRIPT)
         self.assertIn("function Invoke-Rollback", SCRIPT)

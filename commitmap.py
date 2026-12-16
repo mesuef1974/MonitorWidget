@@ -105,8 +105,16 @@ def classify(row, rules):
     return None
 
 
+def _system_image(row):
+    """برنامج العملية من مجلد ويندوز، أو سطر أمرها محجوب (عمليات النظام المحمية)."""
+    cmd = str(row.get("cmd") or "").strip().lstrip('"').lower().replace("\\??\\", "")
+    return not cmd or cmd.startswith((_SYS.lower() + "\\", "%systemroot%\\", "\\systemroot\\"))
+
+
 def assign(rows, rules, depth=6):
-    """pid → معرّف المشروع: القاعدة أولًا، وإلا يرث مشروع أقرب أب مصنّف (خادم النطق ابن أداة الإملاء)، وإلا other."""
+    """pid → معرّف المشروع: القاعدة أولًا، وإلا يرث مشروع أقرب أب مصنّف (خادم النطق ابن أداة الإملاء)، وإلا other.
+    مشروع windows لا يورَّث إلا لبرنامج من مجلد ويندوز: كل ما يبدأ من المجدول أو المتجر أبوه svchost، فكان فحص بايثون بـ 13.6 GB
+    يُنسب إلى «ويندوز والنظام» (مراجعة 16/12)."""
     by_pid = {r["pid"]: r for r in rows}
     direct = {r["pid"]: classify(r, rules) for r in rows}
     out = {}
@@ -118,6 +126,8 @@ def assign(rows, rules, depth=6):
             if p is None or p["pid"] == pid:
                 break
             proj, seen = direct.get(p["pid"]), seen + 1
+        if proj == "windows" and direct[pid] is None and not _system_image(r):
+            proj = None
         out[pid] = proj or OTHER["id"]
     return out
 
