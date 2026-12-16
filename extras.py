@@ -37,10 +37,35 @@ def _g(pattern):
     return sorted(glob.glob(pattern))
 
 
+MAESTRO_KEEP = 7   # قرار المالك 16/12/2026
+MAESTRO_RE = re.compile(r"flow_usage_\d{8}_\d{6}\.sqlite3", re.I)
+
+
+def _matched(root, rx):
+    """ملفات الجذر مباشرةً المطابقة لـ rx ورأسها SQLite سليم: نسخة فارغة أو مبتورة لا تأخذ مكان نسخة صالحة في keep، ولا تُحذف."""
+    out = []
+    try:
+        ents = list(os.scandir(root))
+    except OSError:
+        errlog.swallowed()
+        return out
+    for e in ents:
+        try:
+            if rx.fullmatch(e.name) and e.is_file(follow_symlinks=False) and not space._is_reparse(e.path):
+                with open(e.path, "rb") as f:
+                    if f.read(16) == b"SQLite format 3\0":
+                        out.append(e.name)
+        except OSError:
+            errlog.swallowed()
+    return sorted(out)
+
+
 # key -> spec. roots(): folders whose FILES may be removed; days: only files not modified for that long (0 = all, in-use files skipped);
 # guard: processes that must be closed first; auto: may be switched to the hourly auto-clean; admin: system folder, deleted only by its fixed elevated task (space.elevated_clean).
 # keep: the newest N reports of each root stay whatever their age (البند 14: آخر تفريغات الأعطال للتشخيص). التقرير مجلد الملف
 # تحت الجذر (تقرير WER بمرفقاته) أو الملف نفسه في الجذر مباشرة (تفريغة .dmp)؛ مراجعة 07/12 البند 30.
+# match: لا يُنظر إلا إلى ملفات الجذر مباشرةً التي يطابق اسمها كاملًا ورأسها SQLite سليم، ويُرتَّب keep بالاسم (ختم الوقت فيه) لا بوقت
+# التعديل؛ ما سواها لا يُعدّ ولا يُحذف. never: أسماء لا تُحذف أينما وقعت تحت الجذر.
 LIGHT = {
     "pipcache": dict(label="ذاكرة pip", roots=lambda: [os.path.join(LA, "pip", "Cache")], days=0, guard=(), auto=True, admin=False,
                      note="حزم بايثون المنزّلة؛ تُعاد عند الحاجة."),
@@ -56,8 +81,12 @@ LIGHT = {
                      days=0, guard=("olk.exe",), auto=False, admin=False, note="ذاكرة عرض الويب فقط؛ لا تُمسّ الرسائل ولا المرفقات. أغلق Outlook أولاً."),
     "wingetcache": dict(label="تنزيلات WinGet", roots=lambda: [os.path.join(LA, "Temp", "WinGet")], days=1, guard=("winget.exe",), auto=False, admin=False,
                         note="مثبّتات منزّلة مؤقتاً؛ لا تُحذف الحزم المثبّتة."),
-    "claudevm": dict(label="أقراص Claude الافتراضية (vm_bundles)", roots=lambda: [os.path.join(APPDATA, "Claude", "vm_bundles")], days=0, guard=("claude.exe", "Claude.exe"),
-                     auto=False, admin=False, note="يعيد التطبيق تنزيلها عند استخدام الميزة التي تحتاجها. أغلق تطبيق Claude تماماً قبل التنفيذ."),
+    "claudevm": dict(label="أقراص Claude الافتراضية (vm_bundles)", roots=lambda: [os.path.join(APPDATA, "Claude", "vm_bundles"), os.path.join(LA, "Claude-3p", "vm_bundles")], days=0, guard=("claude.exe", "Claude.exe"),
+                     never=("sessiondata.vhdx",), auto=False, admin=False,
+                     note="يعيد التطبيق تنزيلها عند استخدام الميزة التي تحتاجها، ويبقى قرص بيانات الجلسات (sessiondata). أغلق تطبيق Claude تماماً قبل التنفيذ."),
+    "maestrobak": dict(label="نسخ ميزان اليومية (maestro)", roots=lambda: [os.path.join(H, ".maestro", "backups")], days=0, keep=MAESTRO_KEEP, match=MAESTRO_RE,
+                       guard=(), auto=True, admin=False,
+                       note="نسخ قاعدة ميزان اليومية: تبقى أحدث %d ويُحذف الأقدم. لا تُمسّ نسخ before_* ولا أي ملف آخر." % MAESTRO_KEEP),
 }
 DOCKER_KINDS = ("dockerimages", "dockervolumes", "dockercompact")
 JOB_KINDS = ("dism", "claudearchive", "dockercompact")
@@ -159,13 +188,16 @@ def _light(kind, dry, src):
             except OSError:
                 errlog.swallowed()
                 continue
-        walk = list(space._walk(root))
+        names = _matched(root, s["match"]) if s.get("match") else None
+        walk = list(space._walk(root)) if names is None else [(root, [], [], names)]
         keep = set()
         # مراجعة 07/12 البند 30: وحدة الإبقاء تقرير لا ملف. تقرير WER مجلد فيه Report.wer ومرفقاته، فعدّ الملفات كان يبقي
         # ملفات متفرّقة من تقرير أو اثنين. الوحدة هي مجلد الملف إن كان تحت الجذر، والملف نفسه إن كان في الجذر مباشرة
         # (تفريغات CrashDumps)؛ ختمها أحدث ملفاتها، ويبقى أحدث keep وحدات كاملة.
         unit = lambda dp, p: p if os.path.normcase(dp) == os.path.normcase(root) else dp
-        if s.get("keep"):
+        if names is not None:
+            keep = {os.path.join(root, f) for f in names[-s["keep"]:]}
+        elif s.get("keep"):
             stamps = {}
             for dp, dn, links, fn in walk:
                 for f in fn:
@@ -179,7 +211,7 @@ def _light(kind, dry, src):
         for dp, dn, links, fn in reversed(walk):
             for f in fn:
                 p = os.path.join(dp, f)
-                if keep and unit(dp, p) in keep:
+                if (keep and unit(dp, p) in keep) or f.lower() in s.get("never", ()):
                     continue
                 try:
                     st = os.lstat(p)

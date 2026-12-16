@@ -51,7 +51,7 @@ Q_MIN_BYTES = 5 * 2**20
 KIND_LABEL = {"temp": "الملفات المؤقتة", "edgecache": "ذاكرة Edge", "npmcache": "ذاكرة npm", "swdist": "تنزيلات تحديث ويندوز", "winold": "Windows.old"}
 # manual-only kinds (never part of the hourly auto-clean): the update download cache, and the previous Windows after its grace period.
 EXTRA = ("swdist", "winold")
-AUTO_EXTRA = ("pipcache",)   # extras.py light kinds that may be switched on for the hourly auto-clean
+AUTO_EXTRA = ("pipcache", "maestrobak")   # extras.py light kinds that may be switched on for the hourly auto-clean (off until the owner does)
 # البند 32 من المجلس 19/11: Windows\Temp وتقارير الأعطال يملكها محرّك التنظيف (قاعدتا windows-temp وcrash-dumps يوميًّا،
 # وتبقى أحدث 3 تفريغات)، فخرجا من الساعي هنا وبقي زراهما يدويَّين؛ ودورتان على المجلدات نفسها كانت تنقض keepNewest.
 # البند 25 من المجلس 19/11: مخابئ تُعاد تنزيلها عند الحاجة؛ مسحها الساعي والقرص غير ممتلئ إعادةُ تنزيل وبطء (الخط الأحمر 7).
@@ -809,7 +809,7 @@ def overview():
     grew = [x for x in items if x["delta"] and x["delta"] >= 0.3]
     return {"free": round(free[0], 1) if free else None, "hist": hist, "drops": drops, "items": items,
             "ts": (int(max(v[2] for kk, v in LV.items() if kk in TARGETS)) if any(kk in TARGETS for kk in LV) else (snaps[0] if snaps else None)), "since": oldts, "culprit": max(grew, key=lambda x: x["delta"])["key"] if grew else None,
-            "running": state["running"], "auto": get_auto(), "autoGate": auto_gate(), "recoverableMB": rec, "runs": runs, "dockerMB": (LV.get("dockercache_mb") or (None,))[0], "agent": _agent_status(), "lockedMB": _rc.get("locked", {}), "winold": winold_status(), "elevated": {k: elevated_state(k) for k in ELEVATED if not k.startswith("net")}, "bulk": list(BULK), "extra": list(EXTRA), "labels": KIND_LABEL, "volume": volume, "extras": _extras_overview(),
+            "running": state["running"], "auto": get_auto(), "autoGate": auto_gate(), "recoverableMB": rec, "runs": runs, "dockerMB": (LV.get("dockercache_mb") or (None,))[0], "agent": _agent_status(), "lockedMB": _rc.get("locked", {}), "winold": winold_status(), "elevated": {k: elevated_state(k) for k in ELEVATED if not k.startswith("net")}, "bulk": list(BULK), "extra": list(EXTRA), "labels": _labels(), "volume": volume, "extras": _extras_overview(), "idle": _idle_overview(),
             "drives": drives(), "dvol": {d["letter"]: drive_overview(d["letter"]) for d in drives() if d["letter"] != "C"}}
 
 
@@ -817,6 +817,25 @@ def _extras_overview():
     try:
         import extras
         return extras.overview()
+    except Exception:
+        errlog.swallowed()
+        return None
+
+
+def _labels():
+    """أسماء كل الأنواع بالعربية لحوار التأكيد وجدول العمليات (أنواع extras كانت تظهر فيهما بمفتاحها)."""
+    try:
+        import extras
+        return {**extras.KIND_LABELS, **KIND_LABEL}
+    except Exception:
+        errlog.swallowed()
+        return KIND_LABEL
+
+
+def _idle_overview():
+    try:
+        import idledirs
+        return idledirs.overview()
     except Exception:
         errlog.swallowed()
         return None

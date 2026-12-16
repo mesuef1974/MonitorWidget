@@ -631,6 +631,16 @@ function spaceReportPanel(d) {
   return panel("ملفات مكررة", `<div class="note">للعرض فقط؛ لا يحذف التطبيق منها شيئًا. المهدر الإجمالي ${fmtMB(x.dupWastedMB || 0)}</div><div class="list scrollbox">${dup || '<div class="empty">لا مكرر</div>'}</div>`, { cls: "c6", meta: when(x.ts) })
     + panel("أكبر الملفات", `<div class="list scrollbox">${big || '<div class="empty">—</div>'}</div><div class="note">${Q(x.emptyCount)} مجلدًا فارغًا</div>`, { cls: "c6" });
 }
+function spaceIdlePanel(d) {   // عرض فقط: لا زر حذف هنا
+  const I = d.idle, x = I?.data; if (!I) return "";
+  const btn = `<button class="btn" data-sp="idle"${I.busy ? " disabled" : ""}>${I.busy ? "الفحص جارٍ…" : "افحص الآن"}</button>`;
+  const dn = n => `${Q(n)} ${n % 100 > 10 ? "يومًا" : n % 100 > 2 ? "أيام" : "يوم"}`, age = ts => dn(Math.floor((Date.now() / 1000 - ts) / 86400));
+  const rows = (x?.rows || []).map(r => `<tr><td class="note cell-path" dir="ltr" translate="no" title="${esc(r.path)}">${esc(r.path)}</td><td class="n">${Q(r.gb, "GB", 2)}</td><td class="n">${Q(r.files)}</td><td>${age(r.last)}</td></tr>`).join("");
+  const more = x && x.count > x.rows.length ? ` يُعرض أكبر ${Q(x.rows.length)} من ${Q(x.count)}.` : "";
+  const note = `<p class="note">مجلدات حجمها ${Q(I.minGB, "GB")} فأكثر لم يتغيّر فيها ملف منذ ${dn(I.days)}، في ملفك الشخصي والأقراص الأخرى. للعرض فقط؛ لا يحذف التطبيق منها شيئًا. قد يكون بعضها مستعملًا للقراءة، كنماذج الذكاء المحلي.${more}${x?.partial ? ' <span class="tag warn">لم يكتمل الفحص</span>' : ""}</p>`;
+  const body = !x ? `<div class="empty">${I.busy ? "الفحص جارٍ…" : "لم يُجرَ فحص بعد؛ يعمل أسبوعيًا من تلقاء نفسه."}</div>` : rows ? `<div class="scrollbox"><table class="tbl"><thead><tr><th>المجلد</th><th class="n">الحجم</th><th class="n">ملفات</th><th>بلا تغيير منذ</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">لا مجلدات كبيرة خاملة</div>';
+  return panel("مجلدات كبيرة خاملة", `<div class="toolbar">${btn}</div>${note}${body}`, { cls: "c12", meta: x ? `${Q(x.totalGB, "GB", 1)} · ${when(x.ts)}` : "" });
+}
 const infoDlg = text => new Promise(res => {
   const d = document.createElement("dialog"), id = "dlg" + (++dlgSeq); d.className = "dlg"; d.setAttribute("aria-labelledby", id);
   d.innerHTML = `<form method="dialog"><p class="pre-wrap cap-dlg" id="${id}">${esc(text)}</p><div class="dlg-act"><button class="btn primary" value="ok" autofocus>إغلاق</button></div></form>`;
@@ -762,6 +772,7 @@ async function spAction(t) {
     else if (a === "elevated") { await post("/api/space", { action: "elevated", kind: k, on: t.getAttribute("aria-checked") !== "true" }); toast("حُفظ"); reload(); }
     else if (a === "scan") { await post("/api/space", { action: "scan" }); toast("بدأ القياس"); later(20000, reload); reload(); }
     else if (a === "report") { await post("/api/space", { action: "report" }); toast("بدأ إعداد التقرير"); later(15000, reload); later(45000, reload); }
+    else if (a === "idle") { const r = await post("/api/space", { action: "idle" }); toast(r.ok ? "بدأ فحص المجلدات الخاملة" : "الفحص جارٍ"); reload(); later(20000, reload); later(60000, reload); }
     else if (a === "qpurge") {
       const mb = Math.round(((d.quarantine || []).filter(q => q.status === "held").reduce((s, q) => s + (q.bytes || 0), 0)) / 1048576);
       if (!(await confirmDlg(`سيُحذف كل المحجوز (${fmtMB(mb)}) نهائيًا الآن قبل انقضاء أيام الحجز، ولن تستطيع استرجاع أي عنصر منه ولا التراجع. هل تريد المتابعة؟`, "احذف المحجوز نهائيًا", true))) return;
@@ -911,7 +922,7 @@ Object.assign(PAGES, {
       out += panel("ما يشغله القرص C", d.volume ? vp([...d.volume.parts, ...(d.volume.other > 0 ? [{ label: "غير مصنّف (محميّ أو غير مقيس)", gb: d.volume.other }] : [])].sort((a, b) => b.gb - a.gb), d.volume.used) + (d.volume.other > 0 ? `<p class="note">«غير مصنّف» غالبًا ما لا يقرؤه الخادم بصلاحية عادية: مجلدات محميّة مثل WindowsApps داخل Program Files، و«System Volume Information» (نقاط الاستعادة)، و«Recovery»، وبيانات NTFS الوصفية.</p>` : "") : `<div class="empty">لا بيانات</div>`, { cls: "c4", meta: d.volume ? `${Q(d.volume.used, "GB", 1)} مستخدم` : "" });
       out += panel("القرص D", d.dvol?.D ? vp(d.dvol.D.parts, (d.drives || []).find(x => x.letter === "D")?.used) : `<div class="empty">لا بيانات</div>`, { cls: "c4" });
       // القسم الثاني: التنظيف
-      out += spaceCleanPanel(d) + spaceReportPanel(d);
+      out += spaceCleanPanel(d) + spaceIdlePanel(d) + spaceReportPanel(d);
       out += panel("آخر عمليات التنظيف", `<table class="tbl"><thead><tr><th>الوقت</th><th>النوع</th><th class="n">المحرَّر</th><th class="n">ملفات</th></tr></thead><tbody>${(d.runs || []).map(r => `<tr><td>${when(r.ts)}</td><td>${esc((d.labels || {})[r.kind] || r.kind)} <span class="note">${esc({ manual: "يدوي", auto: "تلقائي", "manual-early": "يدوي (مبكر)" }[r.src] || r.src)}</span></td><td class="n">${Q(r.mb, "MB", 1)}</td><td class="n">${Q(r.files)}</td></tr>`).join("")}</tbody></table>`, { cls: "c6" });
       const qh = (d.quarantine || []).filter(q => q.status === "held"), qhMB = qh.reduce((a, q) => a + (q.bytes || 0), 0) / 1048576, qn = (d.quarantine || []).length;
       out += panel("الحجر (استرجاع خلال 7 أيام)", `<p class="note">المحجوز ${fmtMB(qhMB)} في ${Q(qh.length)} عنصرًا على القرص C؛ يتحرّر آليًا عند انقضاء أيام الحجز، ولا يدخل في «القابل للتحرير».${qn > 40 ? ` يُعرض أحدث 40 من ${Q(qn)}.` : ""}</p><p>${d.qpurge && d.qpurge.running ? '<span class="tag warn">تفريغ الحجر جارٍ…</span>' : `<button class="btn" data-sp="qpurge"${qh.length ? "" : " disabled"} title="حذف دائم لكل المحجوز قبل انقضاء الأيام">فرّغ الحجر الآن (حذف نهائي)</button>`}${d.qpurge && d.qpurge.res ? ` <span class="note">${esc(d.qpurge.res)}</span>` : ""}</p><div class="scrollbox"><table class="tbl"><thead><tr><th>الملف</th><th class="n">الحجم</th><th>الحالة</th><th></th></tr></thead><tbody>${(d.quarantine || []).slice(0, 40).map(q => `<tr><td class="note cell-path" title="${esc(q.orig)}">${esc(q.orig)}</td><td class="n">${Q(q.bytes / 1048576, "MB", 1)}</td><td><span class="tag ${q.status === "held" ? "" : "warn"}">${esc({ held: "محجوز", failed: "فشل", moving: "يُنقل", restoring: "يُسترجع", purging: "يُحذف" }[q.status] || q.status)}</span></td><td>${q.status === "held" || q.status === "failed" ? `<button class="btn" data-sp="qr" data-id="${q.id}">استرجاع</button>` : ""}</td></tr>`).join("") || '<tr><td colspan="4" class="empty">فارغ</td></tr>'}</tbody></table></div>`, { cls: "c6", meta: `${Q(qn)} عنصرًا · ${fmtMB(qhMB)}` });
