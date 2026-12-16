@@ -81,7 +81,32 @@ def external_problem(external, now):
     return None
 
 
-def build_score(metrics, tasks, probe_ts, hardware, updates_ts, updates, gpu, now, external=None):
+REL_MAX = 15
+REL_MAX_AGE = 6 * 3600      # مهمة relia تقرأ سجل ويندوز كل 30 دقيقة؛ أقدم من هذا لا يشهد على الأسبوع
+REL_DAYS = 7
+REL_COST = (("bsod", 3), ("unexpected", 3), ("disk", 3), ("hardware", 3), ("freeze", 1), ("tdr", 1))   # خصم كل حادثة في 7 أيام
+
+
+def reliability_part(rel, now):
+    """(النقاط أو None، السبب، وقت القياس، قديم؟) من لوحة reliab. مراجعة 16/12 البند 7: الدرجة كانت 100 مع 5 إغلاقات مفاجئة
+    و11 تجمّدًا في 7 أيام. قراءة ناقصة أو لا تغطي الأسبوع لا تُثبت أنه بلا حوادث، فتبقى غير مقاسة."""
+    if not isinstance(rel, dict) or not rel.get("ok") or not number(rel.get("at")):
+        return None, "لم يُقرأ سجل الاعتمادية بعد", None, False
+    at = rel["at"]
+    if not -60 <= now - at <= REL_MAX_AGE:
+        return None, "قياس الاعتمادية قديم", at, True
+    if rel.get("failed"):
+        return None, "تعذّرت قراءة جزء من سجل ويندوز", at, False
+    if number(rel.get("coveredFrom")) and rel["coveredFrom"] > now - REL_DAYS * 86400:
+        return None, "السجل المحفوظ أقصر من %d أيام" % REL_DAYS, at, False
+    counts, labels = rel.get("counts") or {}, rel.get("labels") or {}
+    seen = [(k, cost, (counts.get(k) or {}).get("d7") or 0) for k, cost in REL_COST]
+    lost = sum(cost * n for _, cost, n in seen)
+    why = "، ".join("%s: %d" % (labels.get(k, k), n) for k, _, n in seen if n)
+    return max(0, REL_MAX - lost), "في %d أيام: %s" % (REL_DAYS, why) if why else "لا حوادث في %d أيام" % REL_DAYS, at, False
+
+
+def build_score(metrics, tasks, probe_ts, hardware, updates_ts, updates, gpu, now, external=None, reliability=None):
     hardware = hardware or {}
     parts = []
 
@@ -186,12 +211,17 @@ def build_score(metrics, tasks, probe_ts, hardware, updates_ts, updates, gpu, no
     add("therm", "الحرارة", linear(gpu["temp"], 90, 75, 5) if gpu_known and gpu_fresh else None, 5,
         "حرارة كرت الشاشة %s°" % gpu["temp"] if gpu_known and gpu_fresh else "قياس الحرارة قديم" if gpu_known else "الحرارة غير مقاسة",
         gpu.get("ts"), bool(gpu_known and not gpu_fresh))
+    rel_points, rel_why, rel_at, rel_stale = reliability_part(reliability, now)
+    add("rel", "الاعتمادية", rel_points, REL_MAX, rel_why, rel_at, rel_stale)
 
     measured = [p for p in parts if p["pts"] is not None]
-    coverage = sum(p["max"] for p in measured)
+    measured_max = sum(p["max"] for p in measured)
+    total_max = sum(p["max"] for p in parts)
+    # نسبة مئوية من مجموع الأوزان (115 منذ إضافة الاعتمادية)؛ التقريب لا يُظهر 100% وبند ناقص
+    coverage = 100 if measured_max == total_max else min(99, round(100 * measured_max / total_max))
     # The denominator includes measured components only; coverage is always shown alongside it.
-    result = round(100 * sum(p["pts"] for p in measured) / coverage) if coverage >= MIN_COVERAGE else None
+    result = round(100 * sum(p["pts"] for p in measured) / measured_max) if coverage >= MIN_COVERAGE else None
     return {"score": result, "parts": parts, "probeTs": probe_ts, "coveragePct": coverage,
             "status": "complete" if coverage == 100 else "partial" if result is not None else "insufficient",
             "freshness": {"probeTs": probe_ts, "updatesTs": updates_ts, "gpuTs": gpu.get("ts")},
-            "scoringVersion": 2}
+            "scoringVersion": 3}

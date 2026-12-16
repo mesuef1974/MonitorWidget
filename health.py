@@ -476,8 +476,15 @@ def score(m, tasks):
         row = _c().execute("SELECT ts,temp FROM gpu ORDER BY ts DESC LIMIT 1").fetchone()
     import infra
     external = infra.external_backup_cached()   # مخزّنة 10 دقائق؛ الخطأ يعود {"error": ...} فيُعرض سببه لا «حديثة»
+    try:
+        import reliab
+        reliability = reliab.snapshot(db)      # قراءة من القاعدة مخزّنة دقيقة؛ لا تمسّ سجل ويندوز
+    except Exception:
+        import errlog
+        errlog.swallowed()
+        reliability = None                     # تعذّر القراءة = بند غير مقاس لا «بلا حوادث»
     return build_score(m, tasks, ts_probe, hw, updates_ts, updates,
-                       dict(row) if row else None, time.time(), external)
+                       dict(row) if row else None, time.time(), external, reliability)
 
 
 def save_daily(sc):

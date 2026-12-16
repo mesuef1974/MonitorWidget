@@ -6,7 +6,9 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from health_score import build_score
+from health_score import build_score, reliability_part
+
+LABELS = {"unexpected": "إغلاق أو إعادة تشغيل مفاجئة", "freeze": "تجمّد النظام"}
 
 
 class ScoreTests(unittest.TestCase):
@@ -16,7 +18,11 @@ class ScoreTests(unittest.TestCase):
                          tasks=[{"enabled": True, "result": 0, "group": "backup", "last": datetime.fromtimestamp(self.now, timezone.utc).isoformat()}],
                          probe_ts=self.now, hardware={"disks": [{"health": "Healthy"}],
                                                     "defender": {"realtime": True, "sigAgeDays": 1}},
-                         updates_ts=self.now, updates={"n": 0}, gpu={"ts": self.now, "temp": 65}, now=self.now)
+                         updates_ts=self.now, updates={"n": 0}, gpu={"ts": self.now, "temp": 65}, now=self.now,
+                         reliability=self.rel())
+
+    def rel(self, **d7):
+        return {"ok": True, "at": self.now, "counts": {k: {"d7": n, "d30": n} for k, n in d7.items()}, "labels": LABELS, "failed": [], "coveredFrom": None}
 
     def run_score(self, **changes):
         args = copy.deepcopy(self.args); args.update(changes)
@@ -28,7 +34,7 @@ class ScoreTests(unittest.TestCase):
 
     def test_unknowns_not_healthy(self):
         r = self.run_score(hardware={}, updates={}, gpu={})
-        self.assertEqual(r["coveragePct"], 75)
+        self.assertEqual(r["coveragePct"], 78)      # 90 من 115
         self.assertEqual(r["status"], "partial")
         for p in r["parts"]:
             if p["key"] in ("hw", "sec", "therm"):
@@ -36,7 +42,7 @@ class ScoreTests(unittest.TestCase):
 
     def test_stale_sources_excluded(self):
         r = self.run_score(probe_ts=self.now - 8 * 3600 - 1, gpu={"ts": self.now - 181, "temp": 65})
-        self.assertEqual(r["coveragePct"], 75)
+        self.assertEqual(r["coveragePct"], 78)
         self.assertTrue(all(p["status"] == "stale" for p in r["parts"] if p["key"] in ("hw", "sec", "therm")))
 
     def test_cleanup_lock_skip_is_not_failure(self):
@@ -72,15 +78,33 @@ class ScoreTests(unittest.TestCase):
         tasks = next(p for p in r["parts"] if p["key"] == "tasks")
         self.assertLess(tasks["pts"], 15)
 
+    def test_reliability_lowers_the_score(self):
+        # مراجعة 16/12 البند 7: كانت الدرجة 100 مع 5 إغلاقات مفاجئة و11 تجمّدًا في 7 أيام
+        r = self.run_score(reliability=self.rel(unexpected=5, freeze=11))
+        part = next(p for p in r["parts"] if p["key"] == "rel")
+        self.assertEqual((part["pts"], part["max"], r["score"], r["status"]), (0, 15, 87, "complete"))
+        self.assertEqual(part["why"], "في 7 أيام: إغلاق أو إعادة تشغيل مفاجئة: 5، تجمّد النظام: 11")
+        self.assertEqual(reliability_part(self.rel(unexpected=1, freeze=2), self.now)[0], 10)
+        self.assertEqual(reliability_part(self.rel(crash=7, hang=3), self.now)[0], 15)      # انهيار تطبيق ليس عطل جهاز
+
+    def test_unproven_reliability_is_not_clean(self):
+        old = dict(self.rel(), at=self.now - 7 * 3600)
+        for rel, status in ((None, "missing"), ({"ok": False, "pending": True}, "missing"), (dict(self.rel(), failed=["System:EventLog"]), "missing"),
+                            (dict(self.rel(), coveredFrom=self.now - 3 * 86400), "missing"), (old, "stale"), (dict(self.rel(), at=self.now + 3600), "stale")):
+            r = self.run_score(reliability=rel)
+            part = next(p for p in r["parts"] if p["key"] == "rel")
+            self.assertEqual((part["pts"], part["status"], r["status"], r["coveragePct"]), (None, status, "partial", 87), rel)
+        self.assertEqual(reliability_part(dict(self.rel(), coveredFrom=self.now - 20 * 86400), self.now)[0], 15)
+
     def test_no_measurements(self):
-        r = self.run_score(metrics={}, tasks=[], hardware={}, updates={}, gpu={})
+        r = self.run_score(metrics={}, tasks=[], hardware={}, updates={}, gpu={}, reliability=None)
         self.assertIsNone(r["score"])
         self.assertEqual((r["status"], r["coveragePct"]), ("insufficient", 0))
 
     def test_invalid_numeric_values(self):
         r = self.run_score(metrics={"commitPct": float("nan"), "availGB": float("inf"), "diskFreeGB": True})
         self.assertEqual(r["status"], "partial")
-        self.assertEqual(r["coveragePct"], 50)  # other fully observed sources retain their weights
+        self.assertEqual(r["coveragePct"], 57)  # 65 من 115؛ other fully observed sources retain their weights
         self.assertTrue(all(p["pts"] is None for p in r["parts"] if p["key"] in ("mem", "disk")))
 
     def test_security_needs_updates(self):
@@ -89,7 +113,7 @@ class ScoreTests(unittest.TestCase):
 
     def test_old_backup_reduces_score(self):
         tasks = copy.deepcopy(self.args["tasks"]); tasks[0]["last"] = "2020-01-01T00:00:00+00:00"
-        self.assertEqual(self.run_score(tasks=tasks)["score"], 90)
+        self.assertEqual(self.run_score(tasks=tasks)["score"], 91)     # 105 من 115
 
     def test_backup_status_file_overrides_scheduler_zero(self):
         # 20/11/2026: المجدول سجّل 0 والسكربت فشل (conhost --headless يبتلع رمز الخروج)؛ ملف الحالة هو الشاهد
