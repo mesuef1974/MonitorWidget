@@ -89,9 +89,10 @@ def scan(with_cmd=False):
                 m.cb = ctypes.sizeof(m)
                 if ps.GetProcessMemoryInfo(h, ctypes.byref(m), m.cb):
                     row = {"pid": pe.pid, "ppid": pe.ppid, "name": pe.name, "commitMB": m.PrivateUsage / MB, "wsMB": m.WorkingSetSize / MB}
-                    created = _created(k, h)
+                    created, cpu = _times(k, h)
                     if created:
                         row["created"] = created   # يُرسل مع طلب الإغلاق فيرفض الخادم معرّفًا أُعيد استعماله
+                        row["cpuS"] = cpu          # ثواني المعالج منذ البدء: تميّز الحجز الخامل من عمل جارٍ
                     if with_cmd:
                         row["cmd"] = _cmdline(h)
                     rows.append(row)
@@ -103,13 +104,14 @@ def scan(with_cmd=False):
     return rows, skipped
 
 
-def _created(k, h):
-    """وقت إنشاء العملية نصًّا عشريًّا (FILETIME بوحدات 100 نانوثانية)، أو None. نصّ لأن الرقم يتجاوز دقة أعداد JavaScript."""
+def _times(k, h):
+    """(وقت إنشاء العملية، ثواني المعالج). الوقت نصّ عشري (FILETIME بوحدات 100 نانوثانية) لأن الرقم يتجاوز دقة أعداد JavaScript؛
+    (None, None) عند الفشل."""
     k.GetProcessTimes.argtypes = [ctypes.c_void_p] + [ctypes.POINTER(ctypes.c_ulonglong)] * 4
     c, e, kt, ut = (ctypes.c_ulonglong() for _ in range(4))
     if not k.GetProcessTimes(h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(kt), ctypes.byref(ut)) or not c.value:
-        return None
-    return str(c.value)
+        return None, None
+    return str(c.value), (kt.value + ut.value) / 1e7
 
 
 def _scan_cached():

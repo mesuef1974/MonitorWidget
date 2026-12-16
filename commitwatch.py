@@ -7,11 +7,15 @@ WINDOW_S ثانية في الذاكرة؛ إن زاد آخر قياس عن أد�
 
 ومستوى الالتزام الكلي (مراجعة 16/12: 27 من 32 تجمّدًا في 30 يومًا سبقها التزام ≥ 95% بلا أي تنبيه): حدث واحد في كل نوبة عند
 حدّ التنبيه ثم عند حدّ الخطر، يسمّي أكبر مستهلك؛ وmini() يعطي الويدجت النص نفسه. الدوال limits/step/top_consumer/describe نقية.
+
+والصعود السريع (دراسة 16/12): من دون 85% إلى 95% وسيطه دقيقتان، فالتنبيه بالمستوى يصل متأخرًا. forecast يحسب متى يمتلئ الحدّ
+الحالي بسرعة الصعود الجارية، فينبّه قبل حدّ التنبيه. والمستهلك يُسمّى بسكربته لا بـ python.exe وحدها.
 """
 import threading
 import time
 
 import commitinfo
+import commitscripts
 
 INTERVAL = 30
 WINDOW_S = 300
@@ -19,11 +23,17 @@ JUMP_MB = 500           # القفزة التي تهمّ حين يقترب ال�
 JUMP_FAR_MB = 2000      # والالتزام بعيد عن الحدّ لا تُسجَّل إلا القفزة الكبيرة، ومعلومةً لا تنبيهًا
 COOLDOWN_S = 3600
 REARM_PAD = 5    # تنتهي النوبة حين يهبط الالتزام تحت حدّ التنبيه بهذا القدر، فالتأرجح حوله لا يكرّر الحدث
+RISE_WINDOW_S = 120    # الصعود السريع: أدنى قياس في آخر دقيقتين
+RISE_MIN_GB = 3        # وما دونه تذبذب معتاد
+RISE_ETA_S = 120       # التنبيه حين يمتلئ الحدّ خلال دقيقتين بالسرعة الجارية
+RISE_FROM_PCT = 70     # ولا تنبيه والالتزام بعيد. على عيّنات 30 يومًا: 92 تنبيهًا (3 في اليوم) ثلثها بلغ 90% (كان بـ 60% و180 ث: 155 وربعها)
+SAMPLE_S = 55
 TOP_TTL = 30     # أكبر مستهلك في mini(): المسح لا يُعاد مع كل طلب من الويدجت
 
 _hist = {}   # (pid, name) -> [(ts, commitMB)]
 _last = {}   # name -> وقت آخر حدث
 _episode = {"level": None}
+_rise = {"job": [], "mini": [], "event": None, "sample": None}   # job في الوكيل وmini في الخادم: عمليتان لكل منهما سجلّه
 _top = {"at": None, "top": None}
 _top_lock = threading.Lock()
 
@@ -127,20 +137,48 @@ def top_consumer(rows):
     return {"name": t["name"], "n": t["n"], "gb": round(t["mb"] / 1024.0, 1)}
 
 
+def forecast(hist, now, st):
+    """ثوانٍ حتى يمتلئ الحدّ الحالي بسرعة الصعود الجارية، أو None. hist [(ts, usedGB)] يُحدَّث في مكانه؛ ساعة رجعت تبدأ سجلًّا جديدًا."""
+    used = float(st["usedGB"])
+    if hist and now < hist[-1][0]:
+        hist.clear()
+    hist.append((now, used))
+    while now - hist[0][0] > RISE_WINDOW_S:
+        hist.pop(0)
+    t0, low = min(hist, key=lambda h: (h[1], -h[0]))
+    if st["pct"] < RISE_FROM_PCT or used - low < RISE_MIN_GB or now - t0 < 10:
+        return None
+    eta = max(0.0, float(st["limitGB"]) - used) / ((used - low) / (now - t0))
+    return eta if eta <= RISE_ETA_S else None
+
+
+def rise_text(eta):
+    return "الالتزام يرتفع بسرعة ويبلغ الحدّ خلال نحو %s" % ("دقيقة" if eta < 90 else "دقيقتين")
+
+
+def _top_now():
+    """أكبر مستهلك بالاسم، ومعه أكبر سكربت بايثون حين يكون بايثون هو الأكبر. مسح بسطر الأمر: عند التنبيه وحده."""
+    rows = commitinfo.scan(with_cmd=True)[0]
+    top = top_consumer(rows)
+    if top and top["name"].lower() in commitscripts.PYTHON:
+        top["script"] = commitscripts.top_label(rows)
+    return top
+
+
 def describe(top):
     """«python.exe (67 عملية): 19.9 GB»، أو نص فارغ إن لم يُعرف."""
     if not top:
         return ""
     n = top["n"]
     many = "" if n == 1 else " (عمليتان)" if n == 2 else " (%d %s)" % (n, "عمليات" if 3 <= n % 100 <= 10 else "عملية")
-    return "%s%s: %.1f GB" % (top["name"], many, top["gb"])
+    return "%s%s: %.1f GB%s" % (top["name"], many, top["gb"], "، أكبرها %s" % top["script"] if top.get("script") else "")
 
 
 def _cached_top():
     with _top_lock:
         now = time.monotonic()
         if _top["at"] is None or now - _top["at"] > TOP_TTL:
-            _top.update(at=now, top=top_consumer(commitinfo.scan()[0]))
+            _top.update(at=now, top=_top_now())
         return _top["top"]
 
 
@@ -149,25 +187,36 @@ def mini(pct):
     try:
         import alertcfg
         warn, bad = limits(alertcfg.get()["mem"])
-        if pct is None or pct < warn:
+        st = commitinfo.status()
+        with _top_lock:   # الخادم متعدد الخيوط
+            eta = forecast(_rise["mini"], time.time(), st) if st else None
+        if pct is None or (pct < warn and eta is None):
             return None
         who = describe(_cached_top())
+        if pct < warn:
+            return {"level": "warn", "pct": pct, "text": "%s. %sأغلق ما لا تحتاجه الآن." % (rise_text(eta), "أكبر مستهلك " + who + ". " if who else "")}
         return {"level": "bad" if pct >= bad else "warn", "pct": pct,
                 "text": "الالتزام %d%%؛ %sأغلق ما لا تحتاجه، فعند الامتلاء تفشل التطبيقات وقد يتجمّد الجهاز." % (int(pct), "أكبر مستهلك " + who + ". " if who else "")}
     except Exception:
         return None
 
 
-def watch_level(rows, now, add_event, episode=_episode):
-    """حدث عند بلوغ مستوى جديد في النوبة؛ يعيد المستوى أو None."""
+def watch_level(now, add_event, episode=_episode, st=None):
+    """حدث عند بلوغ مستوى جديد في النوبة، أو عند صعود سريع قبلها؛ يعيد المستوى أو «rise» أو None."""
     import alertcfg
-    st = commitinfo.status()
+    st = st or commitinfo.status()
     if not st:
         return None
     warn, bad = limits(alertcfg.get()["mem"])
     level = step(episode, st["pct"], warn, bad)
+    eta = forecast(_rise["job"], now, st)
+    prev = _rise["event"]
+    if not level and eta is not None and st["pct"] < warn and (prev is None or not 0 <= now - prev < COOLDOWN_S / 4):
+        _rise["event"] = now
+        add_event(now, "commit", "warn", rise_text(eta), "المستخدم %.1f من %.1f GB. أكبر مستهلك %s" % (st["usedGB"], st["limitGB"], describe(_top_now()) or "غير معروف"))
+        return "rise"
     if level:
-        top = top_consumer(rows)
+        top = _top_now()
         add_event(now, "commit", "error" if level == "bad" else "warn", "الالتزام بلغ %d%%" % int(st["pct"]),
                   "المستخدم %.1f من %.1f GB. أكبر مستهلك %s" % (st["usedGB"], st["limitGB"], describe(top) or "غير معروف"))
     return level
@@ -178,7 +227,11 @@ def job():
     now = time.time()
     rows, _ = commitinfo.scan()
     try:
-        watch_level(rows, now, db.add_event)
+        st = commitinfo.status()
+        if st and (_rise["sample"] is None or not 0 <= now - _rise["sample"] < SAMPLE_S):
+            _rise["sample"] = now
+            db.add_commit_sample(now, st["usedGB"], st["limitGB"])
+        watch_level(now, db.add_event, st=st)
     except Exception:
         import errlog
         errlog.swallowed()   # تنبيه المستوى لا يوقف رصد القفزات

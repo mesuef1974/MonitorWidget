@@ -23,6 +23,7 @@ import threading
 import time
 
 import commitmap
+import commitscripts
 import db
 import errlog
 import insight
@@ -32,7 +33,7 @@ import space
 import winguard
 from paths import CNW, ENGINE, MCCFG, POLICY, PROT_ENGINE_DIR, PWSH, TIER_TASK, TIERS
 
-ROUTES = ("/api/space", "/api/reaper-run", "/api/run-cleanup", "/api/proc-close", "/api/winguard-silence", "/api/docker-stop")
+ROUTES = ("/api/space", "/api/reaper-run", "/api/run-cleanup", "/api/proc-close", "/api/winguard-silence", "/api/docker-stop", "/api/script-close")
 CONFIRM_TTL = 120     # ثوانٍ يبقى فيها رمز التأكيد صالحًا
 MAX_CONFIRMS = 256    # سقف الرموز الحية؛ ما زاد يُسقط الأقدم
 
@@ -295,6 +296,37 @@ def _proc_close(route, body, invalidate):
     return 200, res
 
 
+def _script_close(route, body, invalidate):
+    """إغلاق كل عمليات سكربت بايثون واحد بتأكيد واحد (قرار المالك 16/12/2026). المجموعة يحدّدها الخادم من مسح جديد لا من الطلب:
+    seen ما رآه المالك، ويكفي بقاء واحدة منه ليكون السكربت نفسه. كل عملية تمرّ بسياسة procclose قبل 428 وعلى مقبضها عند الإغلاق."""
+    key, seen = body.get("key"), body.get("seen")
+    if not isinstance(key, str) or not 0 < len(key) <= 1024 or not isinstance(seen, list) or not 0 < len(seen) <= commitscripts.MAX_PROCS \
+            or not all(isinstance(s, dict) and type(s.get("pid")) is int and isinstance(s.get("created"), str) for s in seen):
+        return 400, {"error": "bad params"}
+    g = commitscripts.find(commitmap.scripts_live(), key, seen)
+    if not g:
+        return 409, {"error": "not_found"}
+    why = commitscripts.check_group(g, procclose.check)
+    if why:
+        return 409, {"error": why}
+    r = confirm_required(route, body)
+    if r:
+        return r
+    res = commitscripts.close_group(g, lambda pid, name, created: procclose.close(pid, name, created, wait=1.0),
+                                    lambda: commitscripts.remaining(commitmap.scripts_live(0), g))
+    try:
+        with db._lock:
+            c = db.conn()
+            c.execute("INSERT INTO actions(ts,kind,src,ok,detail) VALUES(?,?,?,?,?)",
+                      (int(time.time()), "scriptclose", "page", 1 if res["ok"] else 0,
+                       ("script=%s n=%s closed=%s freedMB=%s remaining=%s err=%s" % (g["name"], g["n"], res["closed"], res["freedMB"], res["remaining"], res["error"]))[:500]))
+            c.commit()
+    except Exception:
+        errlog.swallowed()
+    invalidate()
+    return 200, {**res, "name": g["name"]}
+
+
 def _win_silence(route, body, invalidate):
     """إسكات مهمة مجدولة بطلب صريح: السياسة، ثم 428، ثم تعديل إجرائها والتسجيل في actions."""
     name = body.get("name")
@@ -357,6 +389,8 @@ def post(route, body, invalidate=lambda: None):
         return _proc_close(route, body, invalidate)
     if route == "/api/winguard-silence":
         return _win_silence(route, body, invalidate)
+    if route == "/api/script-close":
+        return _script_close(route, body, invalidate)
     if route == "/api/docker-stop":
         return _docker_stop(route, body, invalidate)
     return None

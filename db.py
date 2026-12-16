@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS samples(
   ts INTEGER NOT NULL, source TEXT NOT NULL DEFAULT 'live',
   commit_pct REAL, ram_pct REAL, avail_gb REAL, disk_free_gb REAL, claude INTEGER, shells INTEGER,
   PRIMARY KEY(ts, source)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS commit_samples(ts INTEGER PRIMARY KEY, used_gb REAL, limit_gb REAL);
 CREATE TABLE IF NOT EXISTS events(
   id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, source TEXT NOT NULL, severity TEXT NOT NULL DEFAULT 'info',
   title TEXT NOT NULL, detail TEXT, UNIQUE(ts, source, title));
@@ -159,6 +160,14 @@ def add_sample(ts, m, source="live"):
     with _lock:
         conn().execute("INSERT OR REPLACE INTO samples VALUES(?,?,?,?,?,?,?,?)",
                        (int(ts), source, m.get("commitPct"), m.get("ramPct"), m.get("availGB"), m.get("diskFreeGB"), m.get("claude"), m.get("shells")))
+        conn().commit()
+
+
+def add_commit_sample(ts, used_gb, limit_gb):
+    """المستخدم والحدّ بالغيغابايت: ملف الترحيل يتمدد فيتحرك الحدّ، والنسبة وحدها في samples لا تكشف ذلك. جدول مستقل لأن إدراج
+    samples بعدد أعمدة ثابت، فلو زيد فيه عمود لتعطّل الرجوع إلى نسخة أقدم."""
+    with _lock:
+        conn().execute("INSERT OR REPLACE INTO commit_samples VALUES(?,?,?)", (int(ts), used_gb, limit_gb))
         conn().commit()
 
 
@@ -452,7 +461,7 @@ RETENTION = {
     "cpu_top": ("ts", 3, None), "net_samples": ("ts", 30, None), "net_usage": ("ts", 400, None), "power_samples": ("ts", 30, None), "dirsize": ("ts", 60, None),
     "job_runs": ("ts", 180, None), "space_runs": ("ts", 365, None), "trims": ("ts", 365, None),
     "cleanup_runs": ("ts", 365, None),
-    "ask_turns": ("ts", 30, None),
+    "ask_turns": ("ts", 30, None), "commit_samples": ("ts", 60, None),
     "actions": ("ts", 365, None), "rel_events": ("ts", 365, None), "score_daily": ("ts", 730, None),
     "recs": ("ts", 365, "status<>'open'"), "quarantine": ("ts", 90, "status<>'held'"),
 }

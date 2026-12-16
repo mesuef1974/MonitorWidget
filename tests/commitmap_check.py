@@ -168,6 +168,55 @@ class GroupAndPlan(unittest.TestCase):
         self.assertIsNone(cm.plan({}, self.projects))
 
 
+class Scripts(unittest.TestCase):
+    """دراسة 16/12: أكبر حاجز كان «غير مصنّف» فلا يظهر في الخطة، والمرصد نفسه كان الخطوة الأولى."""
+    BIG = {"key": "k", "name": "full.py", "commitMB": 22295, "busy": True}
+
+    def test_unclassified_script_reaches_the_plan_after_safe_steps(self):
+        projects = cm.group(ROWS, cm.assign(ROWS, R), R)
+        pl = cm.plan({"usedGB": 49.4, "limitGB": 50.0}, projects, scripts=[self.BIG])
+        self.assertEqual([(s["kind"], s["id"]) for s in pl["steps"]], [("idle", "dictate"), ("script", "k")])
+        self.assertEqual((pl["idleGB"], pl["busyGB"]), (round(7900 / 1024, 2), 21.77))
+        self.assertFalse(pl["reachable"])      # ما يعمل الآن لا يُعدّ تحريره سهلًا
+
+    def test_target_is_the_stricter_of_percent_and_headroom(self):
+        self.assertEqual(cm.plan({"usedGB": 52.0, "limitGB": 60.0}, [])["needGB"], 2.0)     # الهامش 10 أشد من 85%
+        self.assertEqual(cm.plan({"usedGB": 90.0, "limitGB": 100.0}, [])["needGB"], 5.0)
+        self.assertTrue(cm.plan({"usedGB": 50.0, "limitGB": 60.0}, [])["met"])
+
+    def test_met_target_still_offers_the_biggest(self):
+        pl = cm.plan({"usedGB": 30.0, "limitGB": 60.0}, [], scripts=[self.BIG, {**self.BIG, "key": "s", "commitMB": 600, "busy": False}])
+        self.assertTrue(pl["met"])
+        self.assertEqual([s["id"] for s in pl["steps"]], ["k", "s"])
+
+    def test_monitor_itself_is_never_a_step_and_busy_is_not_idle(self):
+        rows = [row(1, "msedgewebview2.exe", 900, 50, r"x C:\\a\\MonitorWidget\\web"), row(2, "app.exe", 5000, 100, "DictateTool \\dictatetool\\")]
+        owner = cm.assign(rows, R)
+        self.assertEqual(owner[1], "monitor")
+        st = {"usedGB": 49.0, "limitGB": 50.0}
+        self.assertEqual([s["id"] for s in cm.plan(st, cm.group(rows, owner, R))["steps"]], ["dictate"])
+        self.assertEqual(cm.plan(st, cm.group(rows, owner, R, cores={2: 0.98}))["steps"], [])
+
+    def test_script_processes_are_not_counted_twice(self):
+        g = next(p for p in cm.group(ROWS, cm.assign(ROWS, R), R, scripted={11}) if p["id"] == "dictate")
+        self.assertEqual((g["freeMB"], g["planMB"]), (7900, 2800))
+
+    def test_loaded_model_is_one_step_not_two(self):
+        rows = [row(5, "llama-server.exe", 6000, 100, "DictateTool \\dictatetool\\")]
+        pl = cm.plan({"usedGB": 49.0, "limitGB": 50.0}, cm.group(rows, cm.assign(rows, R), R, gpu={5}))
+        self.assertEqual([(s["kind"], s["id"]) for s in pl["steps"]], [("models", "dictate")])
+
+    def test_script_started_by_a_session_in_the_monitor_folder_is_listed(self):
+        rows = [row(1, "claude.exe", 300, 200, "x C:\\a\\MonitorWidget\\y"), row(2, "python.exe", 9000, 900, "python C:\\t\\big.py"), row(3, "python.exe", 9000, 900, "python C:\\a\\MonitorWidget\\agent.py")]
+        rows[1]["ppid"] = 1
+        self.assertEqual(cm.assign(rows, R)[2], "monitor")      # موروث
+        self.assertEqual([g["name"] for g in cm.scripts_of(rows, R)], ["big.py"])
+
+    def test_pmon_keeps_compute_only(self):
+        text = "# gpu         pid   type     sm    mem\n    0       4112   C+G      -      -   SearchHost.exe\n    0      20   C      5      2   llama-server.exe\n    0   -   -   -   -   -\n"
+        self.assertEqual(cm.parse_pmon(text), {20})
+
+
 class Docker(unittest.TestCase):
     def test_parse_mem_units(self):
         self.assertAlmostEqual(cm.parse_mem("161.1MiB"), 161.1)
