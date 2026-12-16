@@ -39,7 +39,7 @@ class ScoreTests(unittest.TestCase):
         for n in (1, 4669):   # خصم ثابت لا لكل ملف
             r = self.run_score(audit={"state": "bad", "violations": n})
             self.assertEqual((sec(r)["pts"], sec(r)["status"], r["coveragePct"], r["status"]), (5, "measured", 100, "complete"))
-            self.assertIn("فحص الإقلاع: %d" % n, sec(r)["why"])
+            self.assertIn("المخالفات: %d" % n, sec(r)["why"])
         r = self.run_score(audit={"state": "bad", "violations": 1}, updates={})
         self.assertIsNone(sec(r)["pts"])   # بقية القياسات الناقصة تبقى ناقصة
 
