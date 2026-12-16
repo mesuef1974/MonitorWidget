@@ -1,15 +1,17 @@
 """فحص الإقلاع (البند 11 من المجلس 19/11): هل يشغّل شيءٌ مرتفعٌ ملفًا يكتبه المستخدم العادي؟
 
 الخادم مسؤول (قرار 13/11)، فأي ملف تنفيذي أو مكتبة أو نص برمجي يشغّله وهو قابل لكتابة المستخدم = تنفيذ مسؤول لأي برنامج
-عادي. يُفحص مرة بعد كل إقلاع للخادم (في خيط خلفي، نحو 10-30 ث) ثلاثة مصادر:
+عادي. يُفحص بعد كل إقلاع للخادم ثم كل يوم (في خيط خلفي، نحو 10-30 ث) ثلاثة مصادر:
   1. tasks: مهام المجدول خارج \\Microsoft\\ التي تعمل مرتفعة (RunLevel Highest، أو باسم SYSTEM أو خدمة محلية أو مجموعة
-     المسؤولين): ملفها التنفيذي وكل ملف بمسار مطلق في وسائطها، ومجلد كل منها.
+     المسؤولين): ملفها التنفيذي وكل ملف بمسار مطلق في وسائطها، ومجلد كل منها. الملف التنفيذي الغائب مخالفة إن استطاع
+     غيرُ المسؤولين زرعه (الإنشاء في أقرب مجلد موجود من مساره)؛ وإلا فالمهمة معطوبة لا خطرة.
   2. procs: الخادم نفسه وكل عملية سطر أوامرها في مجلد الكود (الوكيل والويدجت والغلاف) وأبناؤها حتى جيلين (WebView2):
      كل مكتبة محمَّلة فيها فعلًا، مع ملفها التنفيذي.
   3. files: الملفات التنفيذية في المجلد المحمي (الكود ومفسّر Python المعزول وbin والتنظيف ومكتبات الغلاف) و__pycache__.
 «قابل لكتابة المستخدم»: الملف يكتبه أو يلحق به أو يحذفه أو يغيّر صلاحياته أو مالكه غيرُ المسؤولين والنظام وTrustedInstaller،
 أو يملكه غيرهم بلا قيد OWNER RIGHTS، أو مجلده يسمح لغيرهم بإنشاء ملف مع حذف ما فيه (استبدال)؛ وما تعذّر قراءته يُعدّ غير آمن.
-النتيجة: تنبيه حرج في سجل التنبيهات (المصدر audit) لكل إقلاع فيه مخالفة، وGET /api/boot-audit بالتفاصيل. الرفض الفعلي
+النتيجة: تنبيه حرج في سجل التنبيهات (المصدر audit) لكل إقلاع فيه مخالفة ثم حين تتغيّر المخالفات، وGET /api/boot-audit
+بالتفاصيل، وخلاصة في القاعدة (KEY) تقرؤها درجة الصحة في عمليتي الخادم والوكيل (بند «الأمان والتحديثات»). الرفض الفعلي
 لتفعيل مهمة مخالفة في startup_mgr (البند 8) يستعمل الدوال نفسها في WRITABLE_PS. بلا صلاحية مسؤول لا معنى للفحص (كل شيء
 يعمل بصلاحية المستخدم أصلًا) فالحالة skipped.
 """
@@ -23,6 +25,8 @@ import pssafe
 ROUTES = ("/api/boot-audit",)
 DELAY_S = 90            # بعد الإقلاع: الويدجت والغلاف وWebView2 تكون قد حمّلت مكتباتها
 TIMEOUT_S = 180
+INTERVAL_S = 24 * 3600   # إعادة الفحص: ما أُصلح أو استجدّ يصل إلى الدرجة دون انتظار إقلاع
+KEY = "boot_audit"       # خلاصة آخر فحص مكتمل في القاعدة: {state, ts, violations}
 MAX_LIST = 50           # حدّ كل قائمة في الردّ وفي نص التنبيه
 EXEC_EXT = (".exe", ".dll", ".pyd", ".py", ".pyc", ".pyw", ".ps1", ".psm1", ".psd1", ".vbs", ".js", ".cmd", ".bat", ".cs", ".sys")
 
@@ -95,8 +99,23 @@ function Get-UnsafeFiles($t) {
 function Get-Writable($t) { return @(Get-UnsafeFiles $t).Count -gt 0 }
 """
 
+# للفحص وحده لا لـ startup_mgr (تفعيل مهمة ملفها غائب يبقى مرفوضًا هناك): هل يستحيل على غير المسؤولين زرع الملف الغائب؟
+# أقرب مجلد موجود من مساره لا يقبل منهم إنشاء ملف (0x2) ولا مجلد (0x4) ولا تغيير الصلاحيات أو المالك. ما لا يُحدَّد = قابل للزرع.
+MISSING_PS = r"""
+function Test-MissingSafe([string]$entry) {
+  if (-not $entry.StartsWith('?')) { return $false }
+  $p = [Environment]::ExpandEnvironmentVariables($entry.Substring(1)).Trim('"').Trim("'")
+  if ($p -notmatch '^[A-Za-z]:\\' -or $p -match '[/%*?<>|]|\\\.{1,2}(\\|$)') { return $false }
+  if (Test-Path -LiteralPath $p) { return $false }
+  $d = Split-Path -Parent $p
+  while ($d -and -not (Test-Path -LiteralPath $d)) { $d = Split-Path -Parent $d }
+  if (-not $d -or -not (Test-Path -LiteralPath $d -PathType Container)) { return $false }
+  return -not (Test-UserWritable $d 0x500C0006) -and -not (Test-DirReplaceable $d)
+}
+"""
+
 # الفحص نفسه: القيم تصل بمتغيرات البيئة لا بنص الأمر.
-AUDIT_PS = WRITABLE_PS + r"""
+AUDIT_PS = WRITABLE_PS + MISSING_PS + r"""
 $elevatedSids = @('S-1-5-18', 'S-1-5-19', 'S-1-5-20', 'SYSTEM', 'LOCAL SERVICE', 'NETWORK SERVICE', 'NT AUTHORITY\SYSTEM')
 $checked = 0
 $tasks = @(foreach ($t in Get-ScheduledTask) {
@@ -105,7 +124,7 @@ $tasks = @(foreach ($t in Get-ScheduledTask) {
   $high = ([string]$pr.RunLevel -eq 'Highest') -or ([string]$pr.UserId -in $elevatedSids) -or ([string]$pr.GroupId -match 'S-1-5-32-544|Administrators')
   if (-not $high) { continue }
   $checked++
-  $bad = @(Get-UnsafeFiles $t)
+  $bad = @(Get-UnsafeFiles $t | Where-Object { -not (Test-MissingSafe $_) })
   if ($bad.Count) { [pscustomobject]@{ name = $t.TaskName; path = $t.TaskPath; state = [string]$t.State; bad = $bad } }
 })
 $root = $env:MW_ROOT
@@ -143,6 +162,7 @@ $files = @(foreach ($d in ($env:MW_DIRS -split ';')) {
 
 _STATE = {"state": "pending", "ts": None, "ms": None, "checked": 0, "tasks": [], "procs": [], "files": [], "error": None}
 _lock = threading.Lock()
+_ALERTED = {"v": None}   # بصمة آخر مخالفات نُبّه إليها في هذا الإقلاع
 
 
 def _scan_dirs():
@@ -186,15 +206,29 @@ def _summary(st):
     return " | ".join(parts)
 
 
+def _fingerprint(st):
+    """المخالفات بلا أرقام العمليات (تتغيّر دون أن تتغيّر المخالفة)."""
+    return (tuple(sorted((t["path"] + t["name"], *t["bad"]) for t in st["tasks"] if t["state"] != "Disabled")),
+            tuple(sorted({(p["name"], *p["bad"]) for p in st["procs"] if p["bad"]})), tuple(sorted(st["files"])))
+
+
+def _store(st):
+    """خلاصة الفحص لدرجة الصحة؛ الفحص الفاشل لا يُخزَّن فتبقى آخر نتيجة مكتملة."""
+    import db
+    db.set_json(KEY, {"state": st["state"], "ts": st["ts"], "violations": violations(st) if st["state"] == "bad" else 0})
+
+
 def run_once():
-    """يشغّل الفحص ويحدّث الحالة ويسجّل تنبيهًا حرجًا عند المخالفة. يعيد الحالة."""
+    """يشغّل الفحص ويحدّث الحالة ويخزّن الخلاصة ويسجّل تنبيهًا حرجًا عند مخالفة جديدة. يعيد الحالة."""
     import infra
     import secure
     from paths import CNW, PWSH, ROOT
     if not secure.is_admin():
         with _lock:
             _STATE.update(state="skipped", ts=int(time.time()), error=None)
-        return dict(_STATE)
+            st = dict(_STATE)
+        _store(st)
+        return st
     t0 = time.time()
     env = dict(os.environ, MW_ROOT=ROOT, MW_PID=str(os.getpid()), MW_DIRS=";".join(_scan_dirs()), MW_EXT=";".join(EXEC_EXT))
     try:
@@ -213,16 +247,24 @@ def run_once():
         _STATE["state"] = "bad" if n else "ok"
         st = dict(_STATE)
     infra.log.info("boot audit: %s checked=%d violations=%d ms=%d", st["state"], checked, n, st["ms"])
-    if n:
+    _store(st)
+    seen, _ALERTED["v"] = _ALERTED["v"], _fingerprint(st) if n else None
+    if n and _ALERTED["v"] != seen:
         import db
         db.add_event(st["ts"], "audit", "crit", f"فحص الإقلاع: ملفات يكتبها المستخدم ويشغّلها شيء مرتفع ({n})", _summary(st)[:1000])
     return st
 
 
 def watch():
-    """خيط الإقلاع: ينتظر DELAY_S ثم يفحص مرة واحدة."""
+    """خيط الإقلاع: ينتظر DELAY_S ثم يفحص كل INTERVAL_S؛ دورة فاشلة لا توقف ما بعدها."""
+    import infra
     time.sleep(DELAY_S)
-    run_once()
+    while True:
+        try:
+            run_once()
+        except Exception:
+            infra.log.exception("boot audit")
+        time.sleep(INTERVAL_S)
 
 
 def payload():

@@ -483,8 +483,9 @@ def score(m, tasks):
         import errlog
         errlog.swallowed()
         reliability = None                     # تعذّر القراءة = بند غير مقاس لا «بلا حوادث»
+    # خلاصة فحص الإقلاع من القاعدة: الدرجة تُحسب في الخادم والوكيل معًا، والفحص في الخادم وحده
     return build_score(m, tasks, ts_probe, hw, updates_ts, updates,
-                       dict(row) if row else None, time.time(), external, reliability)
+                       dict(row) if row else None, time.time(), external, reliability, db.get_json("boot_audit"))
 
 
 def save_daily(sc):
