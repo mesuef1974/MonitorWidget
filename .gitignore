@@ -35,6 +35,7 @@ install_purge.ok
 quarantine/
 backups/
 backup_cd/
+restore_sandbox/
 runtime/
 logs/
 shots/
