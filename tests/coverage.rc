@@ -1,0 +1,14 @@
+# تغطية الاختبارات المعزولة في CI. ملف a1_coverage.pth الذي تثبّته الحزمة يبدأ القياس في كل عملية بايثون ترث COVERAGE_PROCESS_START،
+# فتُقاس العمليات الفرعية للاختبارات أيضًا. محليًّا: COVERAGE_PROCESS_START=tests/coverage.rc ثم coverage combine وcoverage report.
+[run]
+parallel = true
+source = ${GITHUB_WORKSPACE-.}
+disable_warnings = no-data-collected,module-not-measured,couldnt-parse
+
+[report]
+# اختبارات كثيرة تستخرج دالة من الملف وتترجمها باسم وهمي (extracted-server وغيره): لا مصدر لها، فتُحسب ملفاتها الأصلية
+# (server.py وagent.py وغيرهما) غير مغطاة. الرقم إذن حدّ أدنى للتغطية الفعلية.
+ignore_errors = true
+omit =
+    */tests/*
+    */docs/*

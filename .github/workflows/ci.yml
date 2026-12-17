@@ -31,8 +31,15 @@ jobs:
         run: |
           if git ls-files | grep -E '(^|/)\.token|\.db$|\.dmp$|\.pem$'; then echo "tracked secret/state file"; exit 1; fi
       # الاختبارات المعزولة (بلا خادم ولا نافذة): شبكة أمان تجزئة server.py (البند 6)
+      - name: Coverage tool
+        shell: bash
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary :all: --require-hashes -r tests/requirements-ci.txt
       - name: Python regression (isolated)
         shell: bash
+        env:
+          COVERAGE_PROCESS_START: ${{ github.workspace }}/tests/coverage.rc
+          COVERAGE_FILE: ${{ runner.temp }}/.coverage
         run: |
           python -X utf8 -B tests/backend_regression.py
           python -X utf8 -B tests/window_security_check.py
@@ -82,8 +89,21 @@ jobs:
           python -X utf8 -B tests/reliab_check.py
           python -X utf8 -B tests/selfwatch_check.py
           python -X utf8 -B tests/diskio_collect_check.py
+          python -X utf8 -B tests/health_data_check.py
           python -X utf8 -B tests/appearance_regression.py
           python -X utf8 -B tests/check_all.py
+      # الحدود الدنيا تُرفع مع التغطية ولا تُخفَّض لتمرير طلب: المجموع، ثم الملفات التي تُبنى عليها الدرجة وقياس القرص
+      - name: Coverage floor
+        shell: bash
+        env:
+          COVERAGE_RCFILE: ${{ github.workspace }}/tests/coverage.rc
+          COVERAGE_FILE: ${{ runner.temp }}/.coverage
+        run: |
+          python -m coverage combine -q
+          python -m coverage report --fail-under=56
+          python -m coverage report --include='*/health_score.py' --fail-under=98
+          python -m coverage report --include='*/health.py' --fail-under=76
+          python -m coverage report --include='*/diskio_collect.py' --fail-under=90
       # شبكة أمان الحذف والبيانات (مراجعة 16/12 البند 9): ما يحذف ملفًا أو يحجره أو يرحّل القاعدة لا يُدمج قبل نجاحها.
       # مكتبة SQLite الخاصة خارج المستودع؛ تُنزَّل من sqlite.org وتُرفض إن خالفت البصمة المثبّتة في sqlite_runtime.py
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830   # v4.3.0

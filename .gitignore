@@ -67,4 +67,5 @@ purge.exe
 
 # نتائج Pester وتقارير الجهاز (فيها اسم الجهاز والمستخدم)
 testResults.xml
+.coverage*
 docs/bat.html
