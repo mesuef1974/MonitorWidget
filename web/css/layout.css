@@ -21,6 +21,7 @@
 .bar .grow{flex:1;min-width:0}
 .bar>:not(.grow){flex:none}.bar .live,.bar .btn{white-space:nowrap}   /* الأدوات بعرضها الطبيعي ولا تنكسر نصوصها؛ الالتفاف بين الأدوات لا داخلها */
 .live{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--ink2);padding:5px 11px;border:1px solid var(--line2);border-radius:999px;background:var(--panel)}
+#liveTxt{min-width:8.5em;font-variant-numeric:tabular-nums}   /* عرض ثابت لنصوصه كلها: تغيّره بعد التحميل كان يلفّ الشريط سطرًا آخر فتنزاح الصفحة 22 بكسل */
 .live i{position:relative;width:7px;height:7px;border-radius:50%;background:var(--ok)}
 .live i::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--ok);opacity:.55;animation:pulse 2.2s infinite}   /* النبضة على عنصر شبه بـ transform/opacity (مركّبة) بدل box-shadow */
 .live.err i{background:var(--bad)}.live.err i::after{animation:none;opacity:0}

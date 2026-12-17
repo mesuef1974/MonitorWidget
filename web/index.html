@@ -81,7 +81,21 @@ const tblScroll = b => b.replace(/(<div class="scroll xs">)?(<table class="tbl"[
 // كل جدول داخل لوحة يحمل اسم اللوحة (ما لم يُسمَّ) ورؤوسه رؤوس أعمدة؛ الرأس الفارغ فوق عمود الأزرار يُسمّى «إجراءات» بنص مخفي
 const tblNames = (b, title) => b.replace(/<table class="tbl"(?![^>]*aria-label)/g, `<table class="tbl" aria-label="${esc(title)}"`).replace(/<th(?=[\s>])/g, '<th scope="col"').replace(/<th scope="col"><\/th>/g, '<th scope="col"><span class="sr">إجراءات</span></th>');
 const panel = (title, body, { cls = "", meta = "", id = "" } = {}) => `<section class="panel ${cls}" ${id ? `id="${id}"` : ""}><div class="ph"><h2>${esc(title)}</h2><span class="meta">${meta}</span></div>${tblScroll(tblNames(body, title))}</section>`;
-const skeleton = n => Array.from({ length: n }, (_, i) => `<section class="panel ${i % 3 === 0 ? "c8" : "c4"}"><div class="sk" style="height:14px;width:30%"></div><div class="sk" style="height:${120 + i % 3 * 40}px"></div></section>`).join("");
+const skeleton = n => Array.from({ length: n }, (_, i) => `<section data-sk class="panel ${i % 3 === 0 ? "c8" : "c4"}"><div class="sk" style="height:14px;width:30%"></div><div class="sk" style="height:${120 + i % 3 * 40}px"></div></section>`).join("");
+// هيكل الانتظار بشكل الصفحة الحقيقي (تقييم 16/12 البند 4): آخر أصناف اللوحات وارتفاعاتها تُحفظ محليًّا لكل صفحة (مقاسات فقط، لا بيانات)،
+// فيُحجز المكان نفسه عند التحميل التالي ولا تنزاح اللوحات. المقاس تابع لعرض النافذة: إن تغيّر أو لم يُحفظ بعد فالهيكل العام
+const SHAPE_KEY = "mw-v2-shape";
+const readShapes = () => { try { const s = JSON.parse(localStorage.getItem(SHAPE_KEY)); return s && typeof s === "object" ? s : {}; } catch { return {}; } };
+function saveShape(key) {
+  const p = [...$("#main").children]; if (!p.length || p[0].hasAttribute("data-sk") || p.length > 60) return;
+  const all = readShapes(), was = JSON.stringify(all[key]); all[key] = { w: innerWidth, p: p.map(x => [x.className, Math.round(x.offsetHeight)]) };
+  if (JSON.stringify(all[key]) !== was) try { localStorage.setItem(SHAPE_KEY, JSON.stringify(all)); } catch { }
+}
+function pageSkeleton(key) {
+  const s = readShapes()[key];
+  if (!s || s.w !== innerWidth || !Array.isArray(s.p) || !s.p.length || !s.p.every(x => Array.isArray(x) && typeof x[0] === "string" && x[1] >= 0 && x[1] < 20000)) return skeleton(6);
+  return s.p.map(([c, h]) => `<section data-sk class="${esc(c)}" style="height:${Number(h)}px">${h < 90 ? "" : '<div class="sk" style="height:14px;width:30%"></div><div class="sk grow"></div>'}</section>`).join("");
+}
 
 /* Line/area chart with a crosshair and tooltip, by pointer or keyboard (←/→ a point, Shift ten points, Home/End the ends, Esc hides). series: [{name,color,v:[],fmt,dashed}]
    الإتاحة: <svg role="img"> يحمل ملخصًا نصيًا (آخر قيمة وأدناها وأعلاها لكل سلسلة والمدى الزمني)، و.plot قابل للتركيز ويصفه الملخص، وقيم النقطة المختارة بلوحة المفاتيح تُعلن في منطقة حية مخفية */
@@ -698,6 +712,7 @@ function morph(o, n) {
 function paint(main, html) {
   const tpl = document.createElement("template"); tpl.innerHTML = html;
   const next = [...tpl.content.children], cur = [...main.children];
+  if (cur[0]?.hasAttribute("data-sk")) { next.forEach(n => { n.__tpl = n.outerHTML; }); main.replaceChildren(...next); return; }   // الهيكل يُستبدل ولا يُحوَّل إلى لوحات: التحويل كان يحرّك العنصر نفسه من مكان الهيكل إلى مكان اللوحة
   next.forEach((n, i) => { const o = cur[i], h = n.outerHTML; if (o && o.__tpl === h) return; if (o && o.nodeName === n.nodeName) { morph(o, n); o.__tpl = h; } else { n.__tpl = h; if (o) o.replaceWith(n); else main.appendChild(n); } });
   for (let i = cur.length - 1; i >= next.length; i--) cur[i].remove();
 }
@@ -1489,7 +1504,7 @@ async function show(first = false) {
     if (!first && sig === lastSig) { if (key === "mem") wantPlan = false; return; }          // nothing changed: touch nothing
     lastSig = sig; last = data;
     const y = scrollY, fk = focusKey(main);
-    paint(main, pg.render(data)); pg.after?.(data); refocus(main, fk);
+    paint(main, pg.render(data)); pg.after?.(data); refocus(main, fk); requestAnimationFrame(() => { if (page === pg) saveShape(key); });
     scrollTo(0, y);   // ومع show(true) بعد فعلٍ أيضًا؛ الانتقال بين الصفحات صفّر التمرير قبلها في route
     if (wantPlan && key === "mem") { revealPlan(); wantPlan = false; }
   } catch (e) { if (my === seq && e.name !== "AbortError") { console.error("render/load failed:", e && e.stack || e); setLive(false); $("#liveTxt").textContent = "تعذّر التحديث"; if (first && !CACHE[key]) $("#main").innerHTML = `<div class="banner" role="alert">تعذّر الاتصال بالخادم. تأكد من تشغيل المرصد ثم أعد المحاولة.</div>`; } }
@@ -1518,7 +1533,7 @@ function route() {
   $("#title").textContent = page.title; $("#subtitle").textContent = page.sub; document.title = "مرصد الجهاز";  /* الويدجت يطابق عنوان النافذة حرفيًا */
   buildNav(key); setNav(false); curKey = key; applyHash(qs); syncHash(); lastSig = ""; inflight = false; ++seq; track(key);
   const m = $("#main"), c = CACHE[key];
-  if (c) { last = c.data; lastSig = c.sig; paint(m, page.render(c.data)); page.after?.(c.data); } else m.innerHTML = skeleton(6);
+  if (c) { last = c.data; lastSig = c.sig; paint(m, page.render(c.data)); page.after?.(c.data); } else m.innerHTML = pageSkeleton(key);
   scrollTo(0, 0); if (routed) m.focus({ preventScroll: true }); routed = true;   // بعد الانتقال يبدأ قارئ الشاشة ولوحة المفاتيح من المحتوى لا من أول الصفحة
   if (key !== "mem") wantPlan = false; else { if (qs.get("plan")) wantPlan = true; if (wantPlan && c) revealPlan(); }   // ‎#/mem?plan=1‎ من زر الويدجت؛ syncHash يحذفه من الرابط
   show(!c); schedule();
