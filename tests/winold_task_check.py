@@ -40,13 +40,14 @@ class WinOldTask(unittest.TestCase):
         self.assertIn("'mwsafedel.cs' = '", inst)
         self.assertIn("Join-Path $bin 'mwsafedel.cs'", inst)
 
-    def test_installer_sources_from_the_live_checkout_not_a_temporary_worktree(self):
-        """المثبّت يُولَّد بـ ROOT مضمَّنًا؛ توليده في worktree مؤقّت جعل $src مسارًا يُحذف بعد الدمج (#167)."""
+    def test_installer_has_no_baked_source_or_user_path(self):
+        """كان ROOT يُضمَّن في المثبّت: توليده في worktree مؤقّت جعل $src مسارًا يُحذف بعد الدمج (#167)، ونشر اسم المستخدم في مستودع عام."""
         import re
         inst = (ROOT / "install_secure_2026-10-24.ps1").read_text(encoding="utf-8-sig")
-        src = re.search(r"^\$src\s*=\s*'([^']*)'", inst, re.M).group(1)
-        for bad in ("\\Temp\\", "scratchpad", "worktree", ".claude"):
-            self.assertNotIn(bad.lower(), src.lower())
+        self.assertRegex(inst, r"(?m)^\$src\s*=\s*\$PSScriptRoot\b")
+        self.assertIsNone(re.search(r"[A-Za-z]:\\Users\\", inst))
+        for bad in ("\\Temp\\", "scratchpad", "worktree"):
+            self.assertNotIn(bad.lower(), inst.lower())
 
     def test_missing_protected_install_refuses_without_running_anything(self):
         ns = extracted()

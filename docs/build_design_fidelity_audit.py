@@ -25,7 +25,7 @@ findings=[
 record={'date':'2026-10-26','verdict':'FAIL — التنفيذ الحالي لا يطابق التصميم المعتمد','skills':['frontend-design','ui-ux-pro-max'],'evidenceTypes':['source comparison','user-supplied actual screenshot'],'browserAutomationPerformed':False,'productionModifiedDuringAudit':False,'routeCoverage':len(coverage['routes']),'referenceSubviews':sum(len(r['subviews']) for r in coverage['routes']),'unchangedMainViewFunctions':same,'findings':findings,'sourceSha256':hashlib.sha256((root/'index.html').read_bytes()).hexdigest(),'widgetSha256':hashlib.sha256((root/'widget.ps1').read_bytes()).hexdigest()}
 (docs/'design-fidelity-audit-20261026.json').write_text(json.dumps(record,ensure_ascii=False,indent=2),encoding='utf-8')
 assets=docs/'design-fidelity-evidence';assets.mkdir(exist_ok=True)
-shot=Path('C:/Users/mesue/AppData/Local/Temp/codex-clipboard-fb74663a-62ea-4c97-bb7b-3621a38de4c3.png')
+shot=(Path.home()/'AppData/Local/Temp/codex-clipboard-fb74663a-62ea-4c97-bb7b-3621a38de4c3.png')
 image=''
 if shot.exists():
     shutil.copyfile(shot,assets/'current-user-screenshot.png')

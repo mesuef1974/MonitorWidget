@@ -2,9 +2,9 @@
   "reviewer": "/root/design_review",
   "reviewedAtQatar": "2026-10-25T21:00:31.849467+03:00",
   "verdict": "PASS_COMPACT_OFFSCREEN_ONLY",
-  "source": "C:\\Users\\mesue\\Documents\\Scripts\\MonitorWidget\\widget.ps1",
+  "source": "C:\\Users\\user\\Documents\\Scripts\\MonitorWidget\\widget.ps1",
   "sourceSha256": "78e1e1790941fd6337a507b9daa98fe30e5157376f7159667ef2d141a6c66114",
-  "evidenceFile": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-compact-independent\\measurements.json",
+  "evidenceFile": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-compact-independent\\measurements.json",
   "evidenceSha256": "ba42a4c2c7b71331a3eeb5ae8b15c76121860f6ebe05c62bc3f0df88173b187e",
   "caseCount": 3,
   "cases": [
@@ -32,7 +32,7 @@
       "scrollViewerCount": 0,
       "expanderCount": 0,
       "stateLabel": "قديم",
-      "image": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-compact-independent\\stale.png",
+      "image": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-compact-independent\\stale.png",
       "result": "PASS"
     },
     {
@@ -59,7 +59,7 @@
       "scrollViewerCount": 0,
       "expanderCount": 0,
       "stateLabel": "ناقص",
-      "image": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-compact-independent\\missing.png",
+      "image": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-compact-independent\\missing.png",
       "result": "PASS"
     },
     {
@@ -86,7 +86,7 @@
       "scrollViewerCount": 0,
       "expanderCount": 0,
       "stateLabel": "حرج",
-      "image": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-compact-independent\\warning.png",
+      "image": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-compact-independent\\warning.png",
       "result": "PASS"
     }
   ],

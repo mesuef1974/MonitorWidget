@@ -63,3 +63,7 @@ purge.exe
 # أدوات معاينة محلية
 .claude/devproxy_map.py
 .claude/launch.json
+
+# نتائج Pester وتقارير الجهاز (فيها اسم الجهاز والمستخدم)
+testResults.xml
+docs/bat.html

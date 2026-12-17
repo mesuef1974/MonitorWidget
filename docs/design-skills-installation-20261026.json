@@ -3,7 +3,7 @@
   "skills": [
     {
       "name": "frontend-design",
-      "path": "C:\\Users\\mesue\\.codex\\skills\\frontend-design",
+      "path": "C:\\Users\\user\\.codex\\skills\\frontend-design",
       "repository": "https://github.com/anthropics/skills",
       "commit": "dbd4588f9e1033efb41dad4bef2f7947c8993d44",
       "source": "https://github.com/anthropics/skills/tree/dbd4588f9e1033efb41dad4bef2f7947c8993d44/skills/frontend-design",
@@ -12,7 +12,7 @@
     },
     {
       "name": "ui-ux-pro-max",
-      "path": "C:\\Users\\mesue\\.codex\\skills\\ui-ux-pro-max",
+      "path": "C:\\Users\\user\\.codex\\skills\\ui-ux-pro-max",
       "repository": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
       "commit": "d14efff8ed1faa4187f004f79926f428c8074ec7",
       "source": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/tree/d14efff8ed1faa4187f004f79926f428c8074ec7/.claude/skills/ui-ux-pro-max",

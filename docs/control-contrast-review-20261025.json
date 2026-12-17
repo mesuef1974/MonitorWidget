@@ -68779,7 +68779,7 @@
     ]
   },
   "nativeManifest": {
-    "source": "C:\\Users\\mesue\\Documents\\Scripts\\MonitorWidget\\widget.ps1",
+    "source": "C:\\Users\\user\\Documents\\Scripts\\MonitorWidget\\widget.ps1",
     "sourceSha256": "a16d4524e5837cf7afa5e58bfe5a2e2d531f9704112a5af7a2ca89f50835fa53",
     "method": "owned native WPF controls and closed popup child; rendered without desktop popup, command invocation, live settings write or restart",
     "menuStateCases": 40,
@@ -68790,67 +68790,67 @@
     "trayPolicy": "native ToolStripRenderMode.System; native paired OS colors preserved",
     "artifacts": [
       {
-        "path": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-button-contrast.json",
+        "path": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-button-contrast.json",
         "sha256": "a1f93ca3b8d21d650cd865a4c523f2ae248f2fda9a12d18c9de9b240f3e96f6c"
       },
       {
-        "path": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-confirm-dark-disabled.png",
+        "path": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-confirm-dark-disabled.png",
         "sha256": "761093cc7e9431511599a878520c6d782809ffe916d3bd8031828e6c699c2a89"
       },
       {
-        "path": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-confirm-dark-focused.png",
+        "path": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-confirm-dark-focused.png",
         "sha256": "27af566edb82678dfb7aad91f5dc884d8c13219c159331fd1dd37cb517d2f724"
       },
       {
-        "path": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-confirm-dark-hover.png",
+        "path": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-confirm-dark-hover.png",
         "sha256": "0ae03007a4f4de2d096964fa6a09ac3bbe8f605ce95060e8fb6ec951f7b62379"
       },
       {
-        "path": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-confirm-dark-normal.png",
+        "path": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-confirm-dark-normal.png",
         "sha256": "0ae03007a4f4de2d096964fa6a09ac3bbe8f605ce95060e8fb6ec951f7b62379"
       },
       {
-        "path": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-confirm-light-disabled.png",
+        "path": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-confirm-light-disabled.png",
         "sha256": "9fc89e3687202ee5e88dcaee0fcbb6252f3006e5582ea8f3b394c716e83f792e"
       },
       {
-        "path": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-confirm-light-focused.png",
+        "path": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-confirm-light-focused.png",
         "sha256": "3e3e25b07d4857b2a073f17b1dd0a53143fb03752210eba89a8f0bf0287ff454"
       },
       {
-        "path": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-confirm-light-hover.png",
+        "path": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-confirm-light-hover.png",
         "sha256": "35e3c3ba4f1a211a463df10c0a538aa2e3b318a84a1422270fee47a389b5764c"
       },
       {
-        "path": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-confirm-light-normal.png",
+        "path": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-confirm-light-normal.png",
         "sha256": "35e3c3ba4f1a211a463df10c0a538aa2e3b318a84a1422270fee47a389b5764c"
       },
       {
-        "path": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-menu-contrast.json",
+        "path": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-menu-contrast.json",
         "sha256": "c1ba5bbbd2b18dc55d0767b370f0dd08592395bc6433593115fd1a2299e2fc1b"
       },
       {
-        "path": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-menu-dark-graphite-states.png",
+        "path": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-menu-dark-graphite-states.png",
         "sha256": "ec7937de126e8411b3efd6113dbb1fc72f2c7b4b8a5024f89e332680c2ef1b09"
       },
       {
-        "path": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-menu-dark-graphite-submenu.png",
+        "path": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-menu-dark-graphite-submenu.png",
         "sha256": "6293957906da16db12188ccfb6054e16d6b84e698189de9a98c9f035971d0bd3"
       },
       {
-        "path": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-menu-light-teal-states.png",
+        "path": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-menu-light-teal-states.png",
         "sha256": "f15ab60a46c9f805c51a25544c5ffecc23297c6d3653ac3f1146da60240b7c26"
       },
       {
-        "path": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-menu-light-teal-submenu.png",
+        "path": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-menu\\widget-menu-light-teal-submenu.png",
         "sha256": "4f051cfbacaee0f26ae9f3cb325fbfb9062b7b0df8156a2f5b077c0ddc7d8ae1"
       },
       {
-        "path": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-shots\\widget-contrast-dark-graphite.png",
+        "path": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-shots\\widget-contrast-dark-graphite.png",
         "sha256": "060779830cf7237891baecee269fabf6d26307ace0e117f5da72014f3ebac1c9"
       },
       {
-        "path": "C:\\Users\\mesue\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-shots\\widget-contrast-dark-graphite.png.layout.json",
+        "path": "C:\\Users\\user\\.codex\\visualizations\\2026\\10\\25\\01a17266-b23c-7271-993a-11ccd8b89286\\qa-shots\\widget-contrast-dark-graphite.png.layout.json",
         "sha256": "9f6578485a57a16f4bba0db106667e344ae4b9691c54510fd864d4baa8054dfd"
       }
     ]

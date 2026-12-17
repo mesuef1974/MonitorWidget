@@ -1,6 +1,6 @@
 {
   "mode": "Plan",
-  "source": "C:\\Users\\mesue\\Documents\\Scripts\\MonitorWidget",
+  "source": "C:\\Users\\user\\Documents\\Scripts\\MonitorWidget",
   "destination": "C:\\ProgramData\\MonitorWidget\\app",
   "taskNames": [
     "MonitorWidget-Agent",

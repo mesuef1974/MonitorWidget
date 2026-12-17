@@ -33,7 +33,7 @@
 ### أولوية 1: أمن (حرجة وعالية)
 | # | البند | العضو | تحقّق الرئيس |
 |---|---|---|---|
-| 1 | الويدجت (MonitorWidget-Launch، Highest) والخادم يشغّلان app_shell.ps1 الذي يحمّل WebView2 من %LOCALAPPDATA%\MonitorWidget\webview2، وبديل Edge بملف تعريف appwin في المجلد نفسه. المجلد يكتبه المستخدم، فاستبدال DLL = تنفيذ مسؤول. الإصلاح: المكتبات في ProgramData\bin ببصمة مثبّتة (يحفظ قرار 13/11)، أو النافذة بصلاحية محدودة. | الأمن | نعم: app_shell.ps1:12، icacls يمنح mesue (F)، المهمة Highest |
+| 1 | الويدجت (MonitorWidget-Launch، Highest) والخادم يشغّلان app_shell.ps1 الذي يحمّل WebView2 من %LOCALAPPDATA%\MonitorWidget\webview2، وبديل Edge بملف تعريف appwin في المجلد نفسه. المجلد يكتبه المستخدم، فاستبدال DLL = تنفيذ مسؤول. الإصلاح: المكتبات في ProgramData\bin ببصمة مثبّتة (يحفظ قرار 13/11)، أو النافذة بصلاحية محدودة. | الأمن | نعم: app_shell.ps1:12، icacls يمنح المستخدم (F)، المهمة Highest |
 | 2 | explain.py:135-174 يشغّل ~\.lmstudio\bin\lms.exe من الخادم المرتفع: يُحذف البديل ويُكتفى بواجهة HTTP. | الأمن | نعم |
 | 3 | CleanupEngine.ps1 (Cleanup_v2_* بـ Highest) يحذف بـ Remove-Item بمسار نصي في %LOCALAPPDATA%\Temp وJetBrains و.claude\file-history وCode (السطران 265، 297): MwSafeDel أو قواعد المستخدم بصلاحية عادية. | الصيانة | لا |
 | 4 | MonitorWidget-Collector مسجّلة Highest على pythonw في مجلد المستخدم (معطّلة) و-Rollback يعيد تفعيلها (deploy_protected.ps1:404): يُلغى تسجيلها، والتراجع يسجّلها Limited. | الأمن | نعم: Highest، Disabled، Python312 المستخدم |
@@ -88,4 +88,4 @@
 | 37 | 122 ملف .bak* وcrash.dmp وpurge.exe في جذر المستودع: نقلها خارج الشجرة الحية. ملفات لا يحتاجها التشغيل في app\ المنشور (install_secure_*، unify_python_*، register_boot_trace، _register_admin_probe، build_secure_install، restore_test، show_rel، analyze_dump، proc_report، CLAUDE.md، CHANGES): تُستثنى من النشر. $pyw غير المستعمل (widget.ps1:807-808). | الأمن، الأداء، المنتج |
 
 ## خارج نطاق التطبيق
-- مهمة Postgres_DailyBackup_Sufian بـ Highest على سكربت في Documents يكتبه المستخدم — مسار الرفع نفسه (تحقّق الرئيس: Highest وReady).
+- مهمة Postgres_DailyBackup بـ Highest على سكربت في Documents يكتبه المستخدم — مسار الرفع نفسه (تحقّق الرئيس: Highest وReady).

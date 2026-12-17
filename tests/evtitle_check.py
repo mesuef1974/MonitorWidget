@@ -20,7 +20,7 @@ CASES = [
     ("done: candidates=0 wrapped=0 errors=0 skippedElevated=16 dryRun=False",
      "انتهى ترتيب المهام: 0 مرشّحة، غُلّفت 0، وأخطاء 0، وتُخطّيت 16 مرتفعة"),
     (r"needs elevation, skipped: \Masar start", r"تُخطّيت لأنها تحتاج صلاحية مسؤول: \Masar start"),
-    (r"failed \Postgres_DailyBackup_Sufian : Access is denied.", r"تعذّر تعديل \Postgres_DailyBackup_Sufian: رُفض الوصول"),
+    (r"failed \Postgres_DailyBackup : Access is denied.", r"تعذّر تعديل \Postgres_DailyBackup: رُفض الوصول"),
     (r"weekly report written: C:\r\h.md alerts=1", r"كُتب التقرير الأسبوعي (تنبيهات 1): C:\r\h.md"),
     ("policy: disabled postgres-dumps (blocked by neverTouch, failed every month)",
      "السياسة: عُطّلت القاعدة postgres-dumps (blocked by neverTouch, failed every month)"),

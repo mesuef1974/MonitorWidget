@@ -1,6 +1,6 @@
 {
   "verdict": "CONDITIONAL",
-  "checked_by": "azkia-qa-gate",
+  "checked_by": "qa-gate",
   "timestamp": "2026-10-25T11:45:07Z",
   "source_revision": "938831165a20d08fca5aa3e8aaa1983c2cc23288f8eb4b329035e58df0ea3d8a",
   "scope": "source and preparation only; preview",
