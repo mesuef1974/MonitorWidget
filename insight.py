@@ -677,10 +677,6 @@ OLDBAK_MIN_GB = 0.1  # نسخ تنظيف قديمة أصغر من نحو 100 MB 
 REL_WARN_PTS = 9     # بطاقة الاعتمادية من خصم 6 نقاط فأكثر (إغلاقان مفاجئان أو 6 تجمّدات في 7 أيام)
 
 
-class _Skip(Exception):
-    """يتخطّى بطاقة توصية من داخل كتلتها دون تسجيله خطأً."""
-
-
 def _gb_text(gb):
     """حجم مقروء: أقل من جيجابايت يُعرض بالميجابايت بدل «0.0 GB»."""
     return "%.1f GB" % gb if gb >= 1 else "%.0f MB" % (gb * 1024)
@@ -723,112 +719,140 @@ def _top_commit():
     return " أكبر مستهلك %s." % who if who else ""
 
 
-def advice_payload(m, extra, maint):
-    items = []
-    cfg = alertcfg.get()
-    add = lambda iid, lvl, title, text, action=None, go=None: items.append({"id": iid, "lvl": lvl, "title": title, "text": text, "action": action, "go": go})
-    ram, commit = (m or {}).get("ramPct"), (m or {}).get("commitPct")
-    mc = cfg["mem"]
+def _card(iid, lvl, title, text, action=None, go=None):
+    return {"id": iid, "lvl": lvl, "title": title, "text": text, "action": action, "go": go}
+
+
+# كل دالة _advice_* مولّدة بطاقات موضوع واحد؛ ترتيبها في advice_payload هو ترتيب العرض داخل المستوى الواحد
+def _advice_memory(m, mc):
+    ram, commit = m.get("ramPct"), m.get("commitPct")
     if ram is not None and ram >= mc["ramBad"]:
         # البند 24 من المجلس 19/11: لا زر تنظيف هنا؛ صفحات الانتظار متاحة أصلًا، والذي يحرّر ذاكرة هو إغلاق أكبر المستهلكين
-        add("ram", "bad", "الذاكرة ممتلئة تقريباً (%d%%)" % ram, "المتاح %.1f GB فقط. أغلق ما لا تحتاجه من أكبر المستهلكين في صفحة «العمليات»." % (m.get("availGB") or 0),
-            None, "procs")
+        yield _card("ram", "bad", "الذاكرة ممتلئة تقريباً (%d%%)" % ram, "المتاح %.1f GB فقط. أغلق ما لا تحتاجه من أكبر المستهلكين في صفحة «العمليات»." % (m.get("availGB") or 0),
+                    None, "procs")
     elif ram is not None and ram >= mc["ramWarn"]:
-        add("ram", "warn", "الذاكرة مرتفعة (%d%%)" % ram, "ما زال هناك هامش، لكن راقب أكبر المستهلكين.", None, "procs")
+        yield _card("ram", "warn", "الذاكرة مرتفعة (%d%%)" % ram, "ما زال هناك هامش، لكن راقب أكبر المستهلكين.", None, "procs")
     if commit is not None and commit >= mc["commitBad"]:
-        add("commit", "bad", "الالتزام قريب من الحدّ (%d%%)" % commit, "عند بلوغ الحد تفشل التطبيقات في طلب ذاكرة جديدة.%s أغلق ما لا تحتاجه أو زد حجم ملف الصفحات." % _top_commit(), None, "mem")
+        yield _card("commit", "bad", "الالتزام قريب من الحدّ (%d%%)" % commit, "عند بلوغ الحد تفشل التطبيقات في طلب ذاكرة جديدة.%s أغلق ما لا تحتاجه أو زد حجم ملف الصفحات." % _top_commit(), None, "mem")
     elif commit is not None and commit >= mc["commitWarn"]:
-        add("commit", "warn", "الالتزام مرتفع (%d%%)" % commit, "هامش الالتزام يتقلص.%s" % _top_commit(), None, "mem")
-    wsl = (extra or {}).get("wslGB")
+        yield _card("commit", "warn", "الالتزام مرتفع (%d%%)" % commit, "هامش الالتزام يتقلص.%s" % _top_commit(), None, "mem")
+
+
+def _advice_consumers(m, extra):
+    wsl = extra.get("wslGB")
     if wsl and wsl >= 3:
-        add("wsl", "warn", "WSL يحجز %.1f GB من الذاكرة" % wsl, "يحجز WSL الذاكرة ولا يُرجعها بسرعة. سقف الذاكرة في .wslconfig يحل ذلك بعد أن يفرغ Claude Code من عمله على Docker.", None, "wsl")
-    cl = (extra or {}).get("claudeGB")
-    ncl = (m or {}).get("claude", 0)
+        yield _card("wsl", "warn", "WSL يحجز %.1f GB من الذاكرة" % wsl, "يحجز WSL الذاكرة ولا يُرجعها بسرعة. سقف الذاكرة في .wslconfig يحل ذلك بعد أن يفرغ Claude Code من عمله على Docker.", None, "wsl")
+    cl, ncl = extra.get("claudeGB"), m.get("claude", 0)
     if cl and cl >= 3:  # بطاقة واحدة: العدد يُضمّ إلى بطاقة الحجم بدل بطاقة ثانية بالنصيحة نفسها
-        add("claude", "warn", "عمليات Claude تستهلك %.1f GB" % cl + (" (%d عملية)" % ncl if ncl >= 20 else ""),
-            "كثرة نوافذ وجلسات Claude تتراكم ذاكرتها، وكل نافذة/جلسة تضيف عمليات فرعية. أغلق الجلسات الخاملة.", None, "procs")
+        yield _card("claude", "warn", "عمليات Claude تستهلك %.1f GB" % cl + (" (%d عملية)" % ncl if ncl >= 20 else ""),
+                    "كثرة نوافذ وجلسات Claude تتراكم ذاكرتها، وكل نافذة/جلسة تضيف عمليات فرعية. أغلق الجلسات الخاملة.", None, "procs")
     elif ncl >= 20:
-        add("claude_n", "info", "%d عملية Claude" % m["claude"], "عدد كبير؛ كل نافذة/جلسة تضيف عمليات فرعية.", None, "procs")
-    free = (m or {}).get("diskFreeGB")
-    dc = cfg["disk"]
+        yield _card("claude_n", "info", "%d عملية Claude" % ncl, "عدد كبير؛ كل نافذة/جلسة تضيف عمليات فرعية.", None, "procs")
+
+
+def _advice_disk(m, dc):
+    free = m.get("diskFreeGB")
     if free is not None and free < dc["freeBadGB"]:
-        add("disk", "bad", "مساحة C قليلة جداً (%d GB)" % free, "قد يتوقف ويندوز عن التحديث وتتباطأ الذاكرة الافتراضية. شغّل التنظيف أو انقل الملفات الكبيرة.", None, "space")
+        yield _card("disk", "bad", "مساحة C قليلة جداً (%d GB)" % free, "قد يتوقف ويندوز عن التحديث وتتباطأ الذاكرة الافتراضية. شغّل التنظيف أو انقل الملفات الكبيرة.", None, "space")
     elif free is not None and free < dc["freeWarnGB"]:
-        add("disk", "warn", "مساحة C تنخفض (%d GB)" % free, "ما زالت مقبولة، لكن راجع صفحة المساحة.", None, "space")
-    rp = None
-    try:
-        rp = reaper_info()
-    except Exception:
-        errlog.swallowed()
+        yield _card("disk", "warn", "مساحة C تنخفض (%d GB)" % free, "ما زالت مقبولة، لكن راجع صفحة المساحة.", None, "space")
+
+
+def _advice_reaper():
+    rp = reaper_info()
     if rp and rp["mode"] == "DryRun":
-        add("reaper", "info", "كانس الشلات في وضع التجربة", "يسجّل ما كان سينهيه (%d في آخر 24 ساعة) دون إنهاء." % rp["would24h"], None, "procs")
+        yield _card("reaper", "info", "كانس الشلات في وضع التجربة", "يسجّل ما كان سينهيه (%d في آخر 24 ساعة) دون إنهاء." % rp["would24h"], None, "procs")
     if rp and rp["killed24h"]:
-        add("reaper_k", "ok", "الكانس أنهى %d عملية خاملة خلال 24 ساعة" % rp["killed24h"], "تفاصيل ما أُنهي في صفحة العمليات.", None, "procs")
-    if maint and maint.get("on"):
-        since = maint.get("since")
-        days = (time.time() - since) / 86400.0 if since else 0
-        add("maint", "warn" if days >= 3 else "info", "وضع الصيانة مفعّل منذ %.0f يوماً" % days, "قواعد Docker/Claude متوقفة. أطفئه عندما ينتهي Claude Code.",
-            {"label": "إيقاف وضع الصيانة", "api": "/api/maintenance", "body": {"on": False}, "confirm": "إيقاف وضع الصيانة؟ ستعود قواعد تنظيف Docker وClaude للعمل في مواعيدها."}, "ctrl")
-    try:
-        # القياس القديم لا يُبنى عليه: إعادة تشغيل أو تحديث من مسبار قبل أيام قد يكون انتهى؛ الحدود نفسها التي تحكم درجة الصحة
-        now = time.time()
-        hw_ts, hw = health.get_hw("probe")
-        up_ts, up = health.get_hw("updates")
-        hw = (hw or {}) if health_score.number(hw_ts) and -60 <= now - hw_ts <= health_score.PROBE_MAX_AGE else {}
-        up = up if health_score.number(up_ts) and -60 <= now - up_ts <= health_score.UPDATES_MAX_AGE else None
-    except Exception:
-        hw, up = {}, None
-    try:
-        crit = _cached("battpolicy", 60, powerhealth.policy)
-        if crit.get("risk") and not (_power_status() or {}).get("noBattery"):
-            add("battpolicy", "warn", "الجهاز لا يحمي عملك عند فراغ البطارية",
-                ("السبات معطّل في ويندوز، فالجهاز ينطفئ عند %s%% أو قبلها ويضيع ما لم يُحفظ. فعّل السبات وارفع الحدّ الحرج (12%% مثلًا)." % (crit.get("level") or 5))
-                if crit["risk"] == "hibernate_off" else crit["riskText"], None, "power")
-    except Exception:
-        errlog.swallowed()
-    try:
-        import reliab
-        pts, why, _at, _stale = health_score.reliability_part(reliab.snapshot(db), time.time())
-        if pts is not None and pts <= REL_WARN_PTS:
-            add("reliab", "bad" if pts == 0 else "warn", "الجهاز يتعثّر هذا الأسبوع", why + ". الأوقات والتفاصيل في «الاعتمادية والأحداث» بصفحة الصحة.", None, "health")
-    except Exception:
-        errlog.swallowed()
-    if hw.get("pendingReboot"):
-        add("reboot", "warn", "إعادة تشغيل معلّقة", "ويندوز ينتظر إعادة التشغيل لإكمال تحديث.", None, None)
+        yield _card("reaper_k", "ok", "الكانس أنهى %d عملية خاملة خلال 24 ساعة" % rp["killed24h"], "تفاصيل ما أُنهي في صفحة العمليات.", None, "procs")
+
+
+def _advice_maintenance(maint):
+    if not (maint and maint.get("on")):
+        return
+    since = maint.get("since")
+    days = (time.time() - since) / 86400.0 if since else 0
+    yield _card("maint", "warn" if days >= 3 else "info", "وضع الصيانة مفعّل منذ %.0f يوماً" % days, "قواعد Docker/Claude متوقفة. أطفئه عندما ينتهي Claude Code.",
+                {"label": "إيقاف وضع الصيانة", "api": "/api/maintenance", "body": {"on": False}, "confirm": "إيقاف وضع الصيانة؟ ستعود قواعد تنظيف Docker وClaude للعمل في مواعيدها."}, "ctrl")
+
+
+def _advice_battery():
+    crit = _cached("battpolicy", 60, powerhealth.policy)
+    if crit.get("risk") and not (_power_status() or {}).get("noBattery"):
+        yield _card("battpolicy", "warn", "الجهاز لا يحمي عملك عند فراغ البطارية",
+                    ("السبات معطّل في ويندوز، فالجهاز ينطفئ عند %s%% أو قبلها ويضيع ما لم يُحفظ. فعّل السبات وارفع الحدّ الحرج (12%% مثلًا)." % (crit.get("level") or 5))
+                    if crit["risk"] == "hibernate_off" else crit["riskText"], None, "power")
+
+
+def _advice_reliability():
+    import reliab
+    pts, why, _at, _stale = health_score.reliability_part(reliab.snapshot(db), time.time())
+    if pts is not None and pts <= REL_WARN_PTS:
+        yield _card("reliab", "bad" if pts == 0 else "warn", "الجهاز يتعثّر هذا الأسبوع", why + ". الأوقات والتفاصيل في «الاعتمادية والأحداث» بصفحة الصحة.", None, "health")
+
+
+def _fresh_hw(key, max_age, now):
+    """آخر قياس محفوظ لم يتجاوز عمره max_age، أو None. القديم لا يُبنى عليه: إعادة تشغيل أو تحديث من مسبار قبل أيام قد يكون انتهى."""
+    ts, value = health.get_hw(key)
+    return value if health_score.number(ts) and -60 <= now - ts <= max_age else None
+
+
+def _advice_windows():
+    now = time.time()   # الحدود نفسها التي تحكم درجة الصحة
+    hw = _fresh_hw("probe", health_score.PROBE_MAX_AGE, now)
+    up = _fresh_hw("updates", health_score.UPDATES_MAX_AGE, now)
+    if hw and hw.get("pendingReboot"):
+        yield _card("reboot", "warn", "إعادة تشغيل معلّقة", "ويندوز ينتظر إعادة التشغيل لإكمال تحديث.", None, None)
     if up and up.get("n"):
-        add("updates", "info", "%d تحديث معلّق" % up["n"], "ثبّتها في نافذة تحديثات ويندوز.", None, None)
+        yield _card("updates", "info", "%d تحديث معلّق" % up["n"], "ثبّتها في نافذة تحديثات ويندوز.", None, None)
+
+
+def _advice_gpu():
+    for n in gpuwatch.api_payload("24h").get("notes", []):
+        if n["lvl"] in ("bad", "warn"):
+            yield _card("gpu_" + n["title"][:10], n["lvl"], "كرت الشاشة: " + n["title"], n["text"], None, "gpu")
+
+
+def _advice_external_backup():
+    logs = sorted(glob.glob(os.path.join(APPDIR, "cleanup_apps", "backup_d_*.log")))
+    if not logs:
+        return
+    with open(logs[-1], encoding="utf-8-sig", errors="replace") as fh:
+        tail = fh.read()[-600:]
+    if "ABORT" in tail:
+        yield _card("backup", "info", "لا نسخة احتياطية خارجية للقرص D", "آخر محاولة توقفت لعدم وجود قرص خارجي. وصّل قرصاً ثم شغّل backup_d_external.ps1.", None, None)
+
+
+def _advice_old_backups():
+    import datetime
+    if datetime.date.today() < datetime.date(2026, 10, 25):
+        return
+    olds = [p for p in glob.glob(os.path.join(APPDIR, "cleanup_apps", "*_backup_*")) if os.path.isdir(p)]
+    if not olds:
+        return
+    sz = _oldbak_gb(olds[:8])
+    if sz is not None and len(olds) <= 8 and sz < OLDBAK_MIN_GB:
+        return  # حجم مُقاس كامل لا يستحق بطاقة (حالة 18/11: 4 MB)
+    yield _card("oldbak", "info", "نسخ تنظيف احتياطية قديمة (%s)" % _ar_folders(len(olds)), "مرّ موعد مراجعتها (25 أكتوبر)%s. احذفها إن لم تعد تحتاجها." % (" وحجمها نحو " + _gb_text(sz) if sz is not None else ""), None, None)
+
+
+def _guarded_cards(cards):
+    """مصدر واحد متعطّل لا يُسقط الصفحة: يُسجَّل خطؤه ويبقى ما أخرجه قبله."""
     try:
-        g = gpuwatch.api_payload("24h")
-        for n in g.get("notes", []):
-            if n["lvl"] in ("bad", "warn"):
-                add("gpu_" + n["title"][:10], n["lvl"], "كرت الشاشة: " + n["title"], n["text"], None, "gpu")
+        yield from cards
     except Exception:
         errlog.swallowed()
-    try:
-        logs = sorted(glob.glob(os.path.join(APPDIR, "cleanup_apps", "backup_d_*.log")))
-        if logs:
-            tail = open(logs[-1], encoding="utf-8-sig", errors="replace").read()[-600:]
-            if "ABORT" in tail:
-                add("backup", "info", "لا نسخة احتياطية خارجية للقرص D","آخر محاولة توقفت لعدم وجود قرص خارجي. وصّل قرصاً ثم شغّل backup_d_external.ps1.", None, None)
-    except Exception:
-        errlog.swallowed()
-    try:
-        import datetime
-        if datetime.date.today() >= datetime.date(2026, 10, 25):
-            olds = [p for p in glob.glob(os.path.join(APPDIR, "cleanup_apps", "*_backup_*")) if os.path.isdir(p)]
-            if olds:
-                sz = _oldbak_gb(olds[:8])
-                if sz is not None and len(olds) <= 8 and sz < OLDBAK_MIN_GB:
-                    raise _Skip  # حجم مُقاس كامل لا يستحق بطاقة (حالة 18/11: 4 MB)
-                add("oldbak", "info", "نسخ تنظيف احتياطية قديمة (%s)" % _ar_folders(len(olds)), "مرّ موعد مراجعتها (25 أكتوبر)%s. احذفها إن لم تعد تحتاجها." % (" وحجمها نحو " + _gb_text(sz) if sz is not None else ""), None, None)
-    except _Skip:
-        pass
-    except Exception:
-        errlog.swallowed()
+
+
+def advice_payload(m, extra, maint):
+    m, extra, cfg = m or {}, extra or {}, alertcfg.get()
+    items = [*_advice_memory(m, cfg["mem"]), *_advice_consumers(m, extra), *_advice_disk(m, cfg["disk"]),
+             *_guarded_cards(_advice_reaper()), *_advice_maintenance(maint)]
+    for cards in (_advice_battery, _advice_reliability, _advice_windows, _advice_gpu, _advice_external_backup, _advice_old_backups):
+        items += _guarded_cards(cards())
     order = {"bad": 0, "warn": 1, "info": 2, "ok": 3}
     items.sort(key=lambda x: order.get(x["lvl"], 9))
     if not any(i["lvl"] in ("bad", "warn") for i in items):
-        items.insert(0, {"id": "fine", "lvl": "ok", "title": "لا شيء عاجل", "text": "كل المؤشرات ضمن حدود التنبيه التي حددتها في صفحة التحكم.", "action": None, "go": None})
+        items.insert(0, _card("fine", "ok", "لا شيء عاجل", "كل المؤشرات ضمن حدود التنبيه التي حددتها في صفحة التحكم."))
     return {"ok": True, "now": int(time.time()), "items": items, "counts": {k: sum(1 for i in items if i["lvl"] == k) for k in ("bad", "warn", "info", "ok")}}
 
 
