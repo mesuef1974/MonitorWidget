@@ -47,7 +47,8 @@ steps = [(title, [sys.executable, "-X", "utf8", "-B", os.path.join(HERE, file)])
     ("تشخيص السكون: الاستيقاظ الفوري والبطيء ومصدره (معزول)", "sleepwatch_check.py"),
     ("صحة المرصد وميزانيته الذاتية: الجوامع والنسخ والاستثناءات والعمليات", "selfwatch_check.py"),
     ("رصد استنفاد المنافذ (معزول)", "portwatch_check.py"),
-    ("جامع القرص: قفزة الساعة ومقاومة الأخطاء (معزول)", "diskio_collect_check.py"))]
+    ("جامع القرص: قفزة الساعة ومقاومة الأخطاء (معزول)", "diskio_collect_check.py"),
+    ("بيانات الصحة: عدّادات GPU والتسريبات والتوقّع وأسوأ درجة (معزول)", "health_data_check.py"))]
 steps += [(title, [sys.executable, "-X", "utf8", "-B", os.path.join(HERE, file)]) for title,file in (
     ("فتح النافذة وسياسة CSP (معزول)", "window_security_check.py"),
     ("جمع النسخة المحمية (معزول)", "deployment_agent_check.py"),

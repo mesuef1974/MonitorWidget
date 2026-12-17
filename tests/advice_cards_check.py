@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -97,6 +98,91 @@ class AdviceCards(unittest.TestCase):
             self.assertNotIn("updates", it)
         finally:
             insight.health.get_hw = lambda k: (None, None)
+
+
+class CardRules(unittest.TestCase):
+    """كل بطاقة بحدّها ونصّها وترتيبها، وفشل مصدر واحد لا يُسقط بقية البطاقات."""
+
+    def setUp(self):
+        shutil.rmtree(APPS, True)
+        os.makedirs(APPS)
+
+    def patch(self, obj, name, value):
+        p = mock.patch.object(obj, name, value)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def payload(self, m=None, extra=None, maint=None):
+        return insight.advice_payload(m, extra, maint)
+
+    def test_nothing_urgent_card(self):
+        p = self.payload()
+        self.assertEqual([i["id"] for i in p["items"]], ["fine"])
+        self.assertEqual((p["ok"], p["counts"]), (True, {"bad": 0, "warn": 0, "info": 0, "ok": 1}))
+        self.assertEqual([i["id"] for i in self.payload({"claude": 25})["items"]], ["fine", "claude_n"])   # معلومة وحدها ليست عاجلة
+        self.assertNotIn("fine", _ids({"diskFreeGB": 1}))
+
+    def test_threshold_cards(self):
+        cfg = insight.alertcfg.get()
+        mem, disk = cfg["mem"], cfg["disk"]
+        for m, iid, lvl, go in (({"ramPct": mem["ramBad"], "availGB": 1.25}, "ram", "bad", "procs"), ({"ramPct": mem["ramWarn"]}, "ram", "warn", "procs"),
+                                ({"commitPct": mem["commitBad"]}, "commit", "bad", "mem"), ({"commitPct": mem["commitWarn"]}, "commit", "warn", "mem"),
+                                ({"diskFreeGB": disk["freeBadGB"] - 1}, "disk", "bad", "space"), ({"diskFreeGB": disk["freeBadGB"]}, "disk", "warn", "space")):
+            c = _ids(m)[iid]
+            self.assertEqual((c["lvl"], c["go"], c["action"]), (lvl, go, None), m)
+        self.assertIn("1.2 GB", _ids({"ramPct": mem["ramBad"], "availGB": 1.25})["ram"]["text"])
+        below = {"ramPct": mem["ramWarn"] - 1, "commitPct": mem["commitWarn"] - 1, "diskFreeGB": disk["freeWarnGB"]}
+        self.assertEqual(list(_ids(below)), ["fine"])
+
+    def test_wsl_card(self):
+        self.assertNotIn("wsl", _ids(extra={"wslGB": 2.9}))
+        self.assertEqual(_ids(extra={"wslGB": 3})["wsl"]["title"], "WSL يحجز 3.0 GB من الذاكرة")
+
+    def test_reaper_cards(self):
+        self.patch(insight, "reaper_info", lambda: {"mode": "DryRun", "would24h": 4, "killed24h": 7})
+        it = _ids()
+        self.assertEqual((it["reaper"]["lvl"], it["reaper_k"]["lvl"]), ("info", "ok"))
+        self.assertIn("(4 في", it["reaper"]["text"])
+        self.assertIn("7 عملية", it["reaper_k"]["title"])
+        self.patch(insight, "reaper_info", mock.Mock(side_effect=OSError("x")))
+        self.assertEqual(list(_ids({"claude": 25})), ["fine", "claude_n"])
+
+    def test_maintenance_card(self):
+        for days, lvl in ((1, "info"), (4, "warn")):
+            c = next(i for i in self.payload(maint={"on": True, "since": time.time() - days * 86400})["items"] if i["id"] == "maint")
+            self.assertEqual((c["lvl"], c["go"], c["action"]["api"], c["action"]["body"]), (lvl, "ctrl", "/api/maintenance", {"on": False}))
+            self.assertIn("منذ %d يوماً" % days, c["title"])
+        self.assertIn("منذ 0 يوماً", self.payload(maint={"on": True})["items"][1]["title"])
+        self.assertEqual(len(self.payload(maint={"on": False, "since": 1})["items"]), 1)
+
+    def test_gpu_notes_and_partial_failure(self):
+        notes = [{"lvl": "warn", "title": "حرارة مرتفعة جدًّا", "text": "t"}, {"lvl": "info", "title": "هادئ", "text": "t"}]
+        self.patch(insight.gpuwatch, "api_payload", lambda w: {"notes": notes})
+        it = _ids()
+        self.assertEqual([k for k in it if k.startswith("gpu_")], ["gpu_" + "حرارة مرتفعة جدًّا"[:10]])
+        notes.insert(1, {"lvl": "bad"})                  # ملاحظة ناقصة بعد سليمة: ما سبقها يبقى
+        self.assertEqual([k for k in _ids() if k.startswith("gpu_")], ["gpu_" + "حرارة مرتفعة جدًّا"[:10]])
+        self.patch(insight.gpuwatch, "api_payload", mock.Mock(side_effect=OSError("x")))
+        self.assertEqual(list(_ids()), ["fine"])
+
+    def test_probe_read_failure_hides_probe_cards_only(self):
+        self.patch(insight.health, "get_hw", mock.Mock(side_effect=OSError("locked")))
+        self.assertEqual(list(_ids({"diskFreeGB": 1})), ["disk"])
+
+    def test_order_is_by_level_then_by_rule(self):
+        now = time.time()
+        self.patch(insight, "reaper_info", lambda: {"mode": "DryRun", "would24h": 0, "killed24h": 1})
+        self.patch(insight.health, "get_hw", lambda k: (now, {"pendingReboot": True} if k == "probe" else {"n": 2}))
+        self.patch(insight.gpuwatch, "api_payload", lambda w: {"notes": [{"lvl": "bad", "title": "g", "text": "t"}]})
+        self.patch(insight, "_cached", lambda k, ttl, fn: {"risk": "x", "riskText": "r"})
+        self.patch(insight, "_oldbak_gb", lambda p: 5)
+        with open(os.path.join(APPS, "backup_d_1.log"), "w", encoding="utf-8") as fh:
+            fh.write("ABORT")
+        os.makedirs(os.path.join(APPS, "x_backup_1"))
+        p = self.payload({"ramPct": 100, "commitPct": 100, "diskFreeGB": 0, "claude": 30}, {"wslGB": 9, "claudeGB": 9}, {"on": True, "since": 1})
+        self.assertEqual([i["id"] for i in p["items"]], ["ram", "commit", "disk", "gpu_g", "wsl", "claude", "maint", "battpolicy", "reboot",
+                                                        "reaper", "updates", "backup", "oldbak", "reaper_k"])
+        self.assertEqual(p["counts"], {"bad": 4, "warn": 5, "info": 4, "ok": 1})
 
 
 class Reliability(unittest.TestCase):

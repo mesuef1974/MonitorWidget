@@ -107,6 +107,60 @@ class ScoreTests(unittest.TestCase):
             self.assertEqual((part["pts"], part["status"], r["status"], r["coveragePct"]), (None, status, "partial", 87), rel)
         self.assertEqual(reliability_part(dict(self.rel(), coveredFrom=self.now - 20 * 86400), self.now)[0], 15)
 
+    def part(self, key, **changes):
+        return next(p for p in self.run_score(**changes)["parts"] if p["key"] == key)
+
+    def test_part_order_and_version(self):
+        r = self.run_score()
+        self.assertEqual([(p["key"], p["max"]) for p in r["parts"]],
+                         [("mem", 30), ("disk", 20), ("tasks", 15), ("backup", 10), ("hw", 10), ("sec", 10), ("therm", 5), ("rel", 15)])
+        self.assertEqual((r["scoringVersion"], r["freshness"]), (4, {"probeTs": self.now, "updatesTs": self.now, "gpuTs": self.now}))
+
+    def test_hardware_deductions(self):
+        healthy = {"health": "Healthy"}
+        for disks, battery, pts, why in (
+                ([{"health": "Warning"}], None, 4, "قرص Warning"),
+                ([dict(healthy, wearPct=80)], None, 6, "تآكل القرص 80%"),
+                ([dict(healthy, wearPct=79, readErr=0, writeErr=None)], None, 10, "سليم وفق القياسات المتاحة"),
+                ([dict(healthy, readErr=1)], {"healthPct": 69}, 6, "أخطاء قراءة/كتابة؛ سعة البطارية 69%"),
+                ([healthy, {"health": "Unhealthy", "wearPct": 95, "writeErr": 3}], None, 0, "قرص Unhealthy؛ تآكل القرص 95%؛ أخطاء قراءة/كتابة")):
+            p = self.part("hw", hardware={"disks": disks, "battery": battery})
+            self.assertEqual((p["pts"], p["why"], p["status"], p["measuredAt"]), (pts, why, "measured", self.now))
+        for disks in ([], [{"health": "Unknown"}], [healthy, {"health": None}]):      # قرص واحد مجهول يكفي: لا حكم
+            p = self.part("hw", hardware={"disks": disks})
+            self.assertEqual((p["pts"], p["why"], p["status"]), (None, "العتاد غير مقاس", "missing"))
+
+    def test_security_deductions(self):
+        base = {"disks": [{"health": "Healthy"}], "defender": {"realtime": True, "sigAgeDays": 7}}
+        self.assertEqual(self.part("sec", hardware=base)["pts"], 10)
+        p = self.part("sec", hardware=dict(base, pendingReboot=True, defender={"realtime": False, "sigAgeDays": 8}), updates={"n": 9},
+                      audit={"state": "bad", "violations": 1})
+        self.assertEqual(p["pts"], 0)
+        self.assertEqual(p["why"].split("؛ ")[1:], ["الحماية الفورية متوقفة", "تعريفات ديفندر قديمة", "إعادة تشغيل معلّقة", "9 تحديث معلّق"])
+        self.assertTrue(p["why"].startswith("فحص الإقلاع: "))
+        self.assertEqual(self.part("sec", hardware=base, updates={"n": 2})["pts"], 8)
+        self.assertEqual(self.part("sec", hardware=base, updates={"n": 50})["pts"], 7)      # سقف خصم التحديثات 3
+        old = self.part("sec", updates_ts=self.now - 36 * 3600 - 1)
+        self.assertEqual((old["pts"], old["status"], old["measuredAt"]), (None, "stale", self.now - 36 * 3600 - 1))
+        self.assertIsNone(self.part("sec", probe_ts=None)["measuredAt"])
+
+    def test_linear_parts_are_clamped(self):
+        for commit, avail, pts in ((97, .4, 0), (99, 0, 0), (70, 3, 30), (83.5, 1.7, 15), (10, 60, 30)):
+            self.assertEqual(self.part("mem", metrics={"commitPct": commit, "availGB": avail})["pts"], pts)
+        for free, pts in ((12, 0), (3, 0), (56, 10), (100, 20)):
+            self.assertEqual(self.part("disk", metrics={"diskFreeGB": free})["pts"], pts)
+        for temp, pts in ((75, 5), (82.5, 2.5), (90, 0), (101, 0)):
+            self.assertEqual(self.part("therm", gpu={"ts": self.now, "temp": temp})["pts"], pts)
+
+    def test_old_task_failure_costs_less(self):
+        at = lambda days: datetime.fromtimestamp(self.now - days * 86400, timezone.utc).isoformat()   # noqa: E731
+        bad = lambda days: {"enabled": True, "result": 1, "group": "cpu", "label": "م%s" % days, "last": at(days)}   # noqa: E731
+        self.assertEqual(self.part("tasks", tasks=[bad(1)])["pts"], 10)
+        self.assertEqual(self.part("tasks", tasks=[bad(8)])["pts"], 13)
+        p = self.part("tasks", tasks=[bad(1), bad(2), bad(3), bad(8)])
+        self.assertEqual((p["pts"], p["why"]), (0, "فشلت: م1، م2، م3"))      # ثلاثة أسماء على الأكثر
+        self.assertEqual(self.part("tasks", tasks=[dict(bad(1), enabled=False)])["status"], "missing")
+
     def test_no_measurements(self):
         r = self.run_score(metrics={}, tasks=[], hardware={}, updates={}, gpu={}, reliability=None)
         self.assertIsNone(r["score"])
