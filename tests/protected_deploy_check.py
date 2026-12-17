@@ -230,7 +230,7 @@ class TaskXml(unittest.TestCase):
 class Shipped(unittest.TestCase):
     """البند 37 من المجلس 19/11: أدوات التثبيت والتشخيص لمرة واحدة وملاحظات التطوير لا تُنشر في app، وكود التطبيق كله يُنشر."""
     NOT_SHIPPED = frozenset({"install_secure_2026-10-24.ps1", "unify_python_2026-10-24.ps1", "register_boot_trace.ps1", "_register_admin_probe.ps1",
-                             "build_secure_install.py", "restore_test.py", "analyze_dump.ps1", "proc_report.ps1", "CLAUDE.md", "CHANGES_2026-10-24.md"})
+                             "build_secure_install.py", "analyze_dump.ps1", "proc_report.ps1", "CLAUDE.md", "CHANGES_2026-10-24.md"})
 
     @classmethod
     def setUpClass(cls):

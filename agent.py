@@ -9,7 +9,7 @@ import ctypes, os, sys, threading, time
 import procprio
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import db, infra, mwsched as sched, space, snapshot, cpuwatch, gpuwatch, shotwatch, insight, idledirs, commitwatch, bootwatch, portwatch, widgetwatch, battwatch, netwatch  # noqa: E402
+import db, infra, mwsched as sched, space, snapshot, cpuwatch, gpuwatch, shotwatch, insight, idledirs, commitwatch, bootwatch, portwatch, widgetwatch, battwatch, netwatch, restore_test  # noqa: E402
 from paths import PORT  # noqa: E402
 
 log = infra.log
@@ -104,6 +104,7 @@ def main():
     s.register("quarantine_purge", space.purge_quarantine, 3600, timeout_s=300, delay=1500)
     s.register("maintenance", infra.maintenance_if_due, 3600, timeout_s=300, delay=600)
     s.register("backup_retry", infra.external_backup_retry, 300, mode="after_finish", timeout_s=120, delay=660)
+    s.register("restore_test", restore_test.job, restore_test.CHECK_S, timeout_s=restore_test.TIMEOUT_S, delay=2700)   # استعادة تجريبية لأحدث نسختين كل 30 يومًا؛ الفشل يُعاد غدًا
     try:   # disk I/O collector (1 s IOCTL readings -> io_samples) + hourly rollups/retention; a failure here must never stop the agent
         import diskio_collect
         diskio_collect.start(db)
