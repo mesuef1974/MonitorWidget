@@ -30,6 +30,12 @@ for (const key of ['overview', 'ask', 'health', 'mem', 'gpu', 'procs', 'wsl', 'p
     expect(await page.evaluate(() => window.__cls)).toBeLessThan(0.1);
   });
 
+test('مؤشر «مباشر» بعرض واحد قبل التحميل وبعده وعند الخطأ: لا يلتفّ الشريط بسببه', async ({ page }) => {
+  await page.goto('/#/overview'); await real(page); await page.evaluate(() => document.fonts.ready);
+  const w = await page.evaluate(() => ['جارٍ التحميل…', 'مباشر · 00:00:00', 'مباشر · 11:11:11', 'تعذّر التحديث'].map(t => { document.querySelector('#liveTxt').textContent = t; return Math.round(document.querySelector('#live').getBoundingClientRect().width); }));
+  expect(new Set(w).size, String(w)).toBe(1);
+});
+
 test('شكل محفوظ تالف أو بعرض آخر لا يُستعمل', async ({ page }) => {
   await setup(page);
   for (const bad of ['{', 'null', '{"overview":{"w":1366,"p":[[1,"x"]]}}', '{"overview":{"w":700,"p":[["panel",100]]}}']) {
