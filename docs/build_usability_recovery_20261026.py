@@ -12,7 +12,7 @@ wsha=hashlib.sha256((root/'widget.ps1').read_bytes()).hexdigest()
 assert runtime['status']=='pass' and runtime['sourceSha256']==sha
 activation=json.loads((root/'tests/usability-recovery-widget-20261026.json').read_text(encoding='utf-8'))
 assert activation['status']=='pass' and activation['widgetSha256']==wsha
-fixtures=Path('C:/Users/mesue/.codex/visualizations/2026/10/25/01a17266-b23c-7271-993a-11ccd8b89286/qa-widget-balanced-20261026')
+fixtures=(Path.home()/'.codex/visualizations/2026/10/25/01a17266-b23c-7271-993a-11ccd8b89286/qa-widget-balanced-20261026')
 measurements=json.loads((fixtures/'manifest.json').read_text(encoding='utf-8-sig'))
 assert len(measurements)>=10 and all(row['sourceSha256']==wsha for row in measurements)
 assets=root/'docs/usability-assets-20261026'

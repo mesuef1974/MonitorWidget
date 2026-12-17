@@ -9,7 +9,7 @@ import shutil
 
 ROOT=Path(__file__).resolve().parents[1]
 DOC=ROOT/'docs'
-ART=Path(r'C:/Users/mesue/.codex/visualizations/2026/10/25/01a17266-b23c-7271-993a-11ccd8b89286')
+ART=(Path.home()/r'.codex/visualizations/2026/10/25/01a17266-b23c-7271-993a-11ccd8b89286')
 stamp=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=3))).isoformat(timespec='seconds')
 runtime_path=ROOT/'tests/design-runtime-check-20261025.json'
 runtime=json.loads(runtime_path.read_text(encoding='utf-8')) if runtime_path.exists() else {'status':'pending'}

@@ -8,7 +8,7 @@ from html import escape
 
 ROOT=Path(__file__).resolve().parents[1]
 DOC=ROOT/'docs'
-EVIDENCE=Path(r'C:/Users/mesue/.codex/visualizations/2026/10/25/01a17266-b23c-7271-993a-11ccd8b89286/qa-menu')
+EVIDENCE=(Path.home()/r'.codex/visualizations/2026/10/25/01a17266-b23c-7271-993a-11ccd8b89286/qa-menu')
 web=json.loads((ROOT/'tests/control-contrast-evidence-20261025.json').read_text(encoding='utf-8'))
 menu=json.loads((EVIDENCE/'widget-menu-contrast.json').read_text(encoding='utf-8-sig'))
 buttons=json.loads((EVIDENCE/'widget-button-contrast.json').read_text(encoding='utf-8-sig'))

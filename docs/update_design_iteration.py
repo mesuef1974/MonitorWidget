@@ -3,7 +3,7 @@ import json
 from html import escape
 
 root=Path(__file__).parent
-artifact=Path(r'C:/Users/mesue/.codex/visualizations/2026/10/25/01a17266-b23c-7271-993a-11ccd8b89286')
+artifact=(Path.home()/r'.codex/visualizations/2026/10/25/01a17266-b23c-7271-993a-11ccd8b89286')
 checks=json.loads((artifact/'monitor-preview-checks.json').read_text(encoding='utf-8'))
 builder=root/'build_design_standard.py'
 source=builder.read_text(encoding='utf-8')

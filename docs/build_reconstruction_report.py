@@ -10,7 +10,7 @@ rows=''.join('<tr><td>'+e(c['id'])+'</td><td>'+e(c['requirement'])+'</td><td>'+e
 assets=docs/'reconstruction-evidence';assets.mkdir(exist_ok=True)
 figures=''
 for name,label in [('restored-dark-1232-False.png','الويدجت المعاد بناؤه: عرض طولي350×994DIP'),('restored-dark-1000-False.png','الويدجت المعاد بناؤه: عمودان660×592DIP')]:
-    src=Path('C:/Users/mesue/.codex/visualizations/2026/10/25/01a17266-b23c-7271-993a-11ccd8b89286/qa-widget-rebuilt-20261026')/name
+    src=(Path.home()/'.codex/visualizations/2026/10/25/01a17266-b23c-7271-993a-11ccd8b89286/qa-widget-rebuilt-20261026')/name
     if src.exists():
         shutil.copyfile(src,assets/name)
         figures+='<figure><img src="reconstruction-evidence/'+name+'" alt="'+label+'"><figcaption>'+label+'؛ بيانات مصطنعة، عرضWPFأصلي خارج الشاشة، وليس لقطة سطح المكتب.</figcaption></figure>'

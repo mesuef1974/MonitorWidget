@@ -8,7 +8,7 @@ from html import escape
 
 ROOT=Path(__file__).resolve().parents[1]
 DOC=ROOT/'docs'
-SHOTS=Path(r'C:/Users/mesue/.codex/visualizations/2026/10/25/01a17266-b23c-7271-993a-11ccd8b89286/qa-shots')
+SHOTS=(Path.home()/r'.codex/visualizations/2026/10/25/01a17266-b23c-7271-993a-11ccd8b89286/qa-shots')
 matrix=json.loads((ROOT/'tests/page-polish-matrix-20261025.json').read_text(encoding='utf-8'))
 pages=matrix['pages']
 assert len(pages)==19 and len({p['id'] for p in pages})==19

@@ -1,4 +1,4 @@
-﻿param([string]$ArtifactDirectory='C:/Users/mesue/.codex/visualizations/2026/10/25/01a17266-b23c-7271-993a-11ccd8b89286/qa-widget-restored-20261026')
+﻿param([string]$ArtifactDirectory="$env:USERPROFILE/.codex/visualizations/2026/10/25/01a17266-b23c-7271-993a-11ccd8b89286/qa-widget-restored-20261026")
 $ErrorActionPreference='Stop';Add-Type -AssemblyName PresentationFramework
 $root=Split-Path $PSScriptRoot -Parent;$source=Get-Content (Join-Path $root 'widget.ps1') -Raw;$tok=$null;$err=$null;$ast=[Management.Automation.Language.Parser]::ParseInput($source,[ref]$tok,[ref]$err);if($err){throw ($err.Message -join ';')};if($source -match '\$miChart'){throw 'Misleading optional-chart control retained'}
 . (Join-Path $PSScriptRoot 'widget_test_identity.ps1')   # الهوية المشتركة من جذر المستودع قبل تحميل الدوال المستخرجة

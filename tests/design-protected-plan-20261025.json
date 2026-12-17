@@ -1,6 +1,6 @@
 {
   "mode": "Plan",
-  "source": "C:\\Users\\mesue\\Documents\\Scripts\\MonitorWidget",
+  "source": "C:\\Users\\user\\Documents\\Scripts\\MonitorWidget",
   "destination": "C:\\ProgramData\\MonitorWidget\\app",
   "taskNames": [
     "MonitorWidget-Agent",
@@ -32,7 +32,7 @@
     }
   ],
   "startupShortcut": {
-    "path": "C:\\Users\\mesue\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\MiniWidget.lnk",
+    "path": "C:\\Users\\user\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\MiniWidget.lnk",
     "exists": true,
     "applyBlockedWithoutExplicitMigration": true,
     "migrateRequested": false

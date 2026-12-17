@@ -14,7 +14,7 @@ checks = (ROOT/'tests/compact-checks-20261025.txt').read_text(encoding='utf-8')
 assert 'المراحل الفاشلة: 0' in checks
 assert 'الفحوص المتخطاة: 0' in checks
 source = {name: hashlib.sha256((ROOT/name).read_bytes()).hexdigest() for name in ('index.html','widget.ps1')}
-native_dir = Path(r'C:/Users/mesue/.codex/visualizations/2026/10/25/01a17266-b23c-7271-993a-11ccd8b89286/qa-compact-independent')
+native_dir = (Path.home()/r'.codex/visualizations/2026/10/25/01a17266-b23c-7271-993a-11ccd8b89286/qa-compact-independent')
 native = json.loads((native_dir/'measurements.json').read_text(encoding='utf-8-sig'))
 assert native['sourceSha256'] == source['widget.ps1']
 assets = DOC/'compact-assets-20261025'
