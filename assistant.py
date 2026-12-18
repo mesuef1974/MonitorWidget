@@ -91,7 +91,7 @@ def _memory(d):
 def _cpu(d):
     # total وcores بوحدة الأنوية، وكان النموذج يذكرها نسبًا مئوية، فتصل إليه محسوبة
     n = d.get("ncpu")
-    return {"ncpu": n, "loadPct": _pct(d.get("total"), n), "alert": d.get("alert") and _pick(d["alert"], "name", "pct", "minutes"),
+    return {"ncpu": n, "loadPct": _pct(d.get("total"), n), "alert": d.get("alert") and _pick(d["alert"], "name", "by", "pct", "minutes"),
             "top": [{"name": r.get("name"), "pct": _pct(r.get("cores"), n)} for r in (d.get("now") or [])[:5]]}
 
 
