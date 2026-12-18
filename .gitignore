@@ -69,3 +69,9 @@ purge.exe
 testResults.xml
 .coverage*
 docs/bat.html
+
+# علامة تشغيل يكتبها deploy_protected.ps1 ويحذفها، ونسخ محلية فيها بيانات الجهاز، وناتج فحص الإقلاع
+.protected-launch
+data/
+.claude/bootcheck.out
+docs/HANDOFF_ARCHIVE.md
