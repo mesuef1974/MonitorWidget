@@ -7,6 +7,7 @@ import errlog
 from ctypes import wintypes
 
 import db
+import dirlist
 import safedel
 import secure
 
@@ -135,10 +136,12 @@ def clean(kind, dry=True, src="manual", early=False, prog=None, exp=None):
     if kind in ("dism", "claudearchive", "dockercompact") or r.get("started"):
         return r   # background jobs (dism, archive, compact, and a started Windows.old delete) write their own audit row when they finish
     try:
+        if _note_deferred(kind, r):
+            return r
         with db._lock:
             c = _c()
             cur = c.execute("INSERT INTO actions(ts,kind,src,expected_mb,actual_mb,files,skipped,free_before_gb,free_after_gb,ok,detail) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                            (int(time.time()), kind, src, exp, r.get("mb", 0), r.get("files", 0), r.get("skipped", 0), r["freeBeforeGB"], r["freeAfterGB"], 1 if r.get("ok") else 0, r.get("error") or _held_note(r)))
+                            (int(time.time()), kind, src, exp, r.get("mb", 0), r.get("files", 0), r.get("skipped", 0), r["freeBeforeGB"], r["freeAfterGB"], 1 if r.get("ok") or r.get("deferred") else 0, r.get("error") or _held_note(r)))
             c.commit(); r["actionId"] = cur.lastrowid
     except Exception:
         errlog.swallowed()
@@ -382,12 +385,61 @@ def auto_gate():
     return {"gated": free >= th, "freeGB": round(free, 1), "thresholdGB": th, "kinds": list(CACHE_KINDS)}
 
 
+# المؤقتات كل 6 ساعات لا كل ساعة (18/12): 431 من 661 دورة في 30 يومًا حرّرت أقل من 10 MB وكلٌّ منها تمشي المجلد كله مرتين.
+# تحت عتبة تحذير المساحة تعود ساعيّة.
+TEMP_EVERY_S = 6 * 3600
+SWDIST_RETRY = "space.swdist_retry"   # {"since", "last"}: تنظيف أكّده المالك وأُجّل لأن تحديثًا يعمل أو إعادة تشغيل معلّقة
+SWDIST_RETRY_S, SWDIST_GIVEUP_S = 3 * 3600, 7 * 86400
+
+
+def _last_clean(kind):
+    """وقت آخر تنظيف ناجح للنوع، أو 0."""
+    with db._lock:
+        r = _c().execute("SELECT MAX(ts) FROM actions WHERE kind=? AND ok=1", (kind,)).fetchone()
+    return r[0] or 0
+
+
+def _elapsed(since, gap):
+    """هل مرّ gap؟ وقت في المستقبل (رجوع الساعة) يُعدّ منتهيًا. سماح 5 دقائق لموعد المهمة الساعي."""
+    return not 0 <= time.time() - since < gap - 300
+
+
+def swdist_retry():
+    """يعيد تنظيف تنزيلات التحديث المؤجَّل كل 3 ساعات حتى ينجح، ويتركه بعد 7 أيام. لا يبدأ تنظيفًا لم يطلبه المالك."""
+    p = _setting(SWDIST_RETRY)
+    if not p:
+        return
+    if _elapsed(p["since"], SWDIST_GIVEUP_S):
+        _setting_set(SWDIST_RETRY, None)
+    elif _elapsed(p["last"], SWDIST_RETRY_S):
+        clean("swdist", dry=False, src="auto")
+
+
+def _note_deferred(kind, r):
+    """يحفظ التأجيل أو يمسحه بعد تنظيف swdist. يعيد True لإعادة محاولة أُجّلت ثانيةً، فلا يتكرر سطرها في السجل."""
+    if kind != "swdist":
+        return False
+    p = _setting(SWDIST_RETRY)
+    if r.get("deferred"):
+        now = int(time.time())
+        _setting_set(SWDIST_RETRY, {"since": p["since"] if p else now, "last": now})
+        return bool(p)
+    if p:   # إخفاق عارض (مهلة المهمة) يُبقي المحاولة؛ النجاح أو إطفاء المفتاح ينهيها
+        done = r.get("ok") or r.get("disabled")
+        _setting_set(SWDIST_RETRY, None if done else {"since": p["since"], "last": int(time.time())})
+    return False
+
+
 def auto_run():
     """Hourly: run the cleanups the user switched on (each is limited to disposable data); caches only below the free-space gate."""
     gate = auto_gate()
     for k, on in get_auto().items():
-        if on and not (gate["gated"] and k in CACHE_KINDS):
-            clean(k, dry=False, src="auto")
+        if not on or (gate["gated"] and k in CACHE_KINDS):
+            continue
+        if k == "temp" and gate["gated"] and not _elapsed(_last_clean(k), TEMP_EVERY_S):
+            continue
+        clean(k, dry=False, src="auto")
+    swdist_retry()
 
 _ready = False
 _scan_lock = threading.Lock()
@@ -423,6 +475,37 @@ def _alloc(path, logical):
 _CANT_ACCESS = (1920,)
 
 
+_NO_DIRLIST = (1, 50, 87)   # نظام ملفات لا يدعم الفهرس بالهوية: يُسرد بـ os.scandir بالحجم الاسمي
+_RESIDENT = 1024   # ملف أصغر من هذا قد يسكن سجل MFT فيظهر مخصَّصه صفرًا: يُحسب بحجمه
+
+
+def _dir_alloc(d, stack, seen):
+    """ملفات مجلد واحد: (البايتات على القرص، العدد)، ويضيف مجلداته الفرعية إلى stack. seen: هويات الملفات
+    المعدودة حين تُعدّ الوصلات الصلبة مرة واحدة، أو None. يُسأل عن الملف نفسه فقط حين يقلّ المخصَّص في الفهرس عن الحجم."""
+    tot = n = 0
+    for name, attr, size, alloc, fid, link in dirlist.entries(d):
+        if link:
+            continue
+        if attr & dirlist.DIRECTORY:
+            if not attr & dirlist.REPARSE:   # junction: its target is counted where it really lives
+                stack.append(os.path.join(d, name))
+            continue
+        n += 1
+        if attr & CLOUD:
+            continue
+        if seen is not None:
+            if fid in seen:
+                continue
+            seen.add(fid)
+        if alloc < size:
+            if size < _RESIDENT:
+                alloc = size
+            else:
+                alloc = _alloc(os.path.join(d, name), size)
+        tot += alloc
+    return tot, n
+
+
 def _size(path, deadline, dedupe=False, fast=False):
     """Space actually allocated on disk: sparse/compressed files by allocation, cloud placeholders as 0,
     and (dedupe=True) hard-linked files counted once. Returns (bytes, files)."""
@@ -437,8 +520,17 @@ def _size(path, deadline, dedupe=False, fast=False):
     while stack:
         if time.time() > deadline:
             break
+        d = stack.pop()
         try:
-            with os.scandir(stack.pop()) as it:
+            if not fast:   # الحجم الفعلي والهوية من فهرس المجلد نفسه، بلا فتح لكل ملف (18/12)
+                try:
+                    b, k = _dir_alloc(d, stack, seen if dedupe else None)
+                    tot += b; n += k
+                    continue
+                except OSError as ex:
+                    if getattr(ex, "winerror", None) not in _NO_DIRLIST:
+                        raise
+            with os.scandir(d) as it:
                 for e in it:
                     try:
                         if e.is_symlink():
@@ -450,16 +542,8 @@ def _size(path, deadline, dedupe=False, fast=False):
                             continue
                         st = e.stat(follow_symlinks=False)
                         n += 1
-                        if getattr(st, "st_file_attributes", 0) & CLOUD:
-                            continue
-                        if dedupe:
-                            fs = os.stat(e.path)
-                            if fs.st_nlink > 1:
-                                key = (fs.st_dev, fs.st_ino)
-                                if key in seen:
-                                    continue
-                                seen.add(key)
-                        tot += st.st_size if fast else _alloc(e.path, st.st_size)
+                        if not getattr(st, "st_file_attributes", 0) & CLOUD:
+                            tot += st.st_size
                     except OSError as ex:
                         if getattr(ex, "winerror", None) in _CANT_ACCESS:
                             denied += 1
@@ -773,7 +857,7 @@ def overview():
             old = {r["key"]: r for r in c.execute("SELECT * FROM dirsize WHERE ts=?", (oldts,)).fetchall()}
     rec = _rec_live()
     with db._lock:
-        runs = [dict(r) for r in _c().execute("SELECT ts, kind, actual_mb AS mb, expected_mb, files, skipped, src, free_before_gb, free_after_gb FROM actions WHERE ok=1 ORDER BY ts DESC LIMIT 6").fetchall()]
+        runs = [dict(r) for r in _c().execute("SELECT ts, kind, actual_mb AS mb, expected_mb, files, skipped, src, free_before_gb, free_after_gb FROM actions WHERE ok=1 AND COALESCE(detail,'') NOT LIKE ? ORDER BY ts DESC LIMIT 6", (DEFERRED + "%",)).fetchall()]
     LV = _fs_live()
     du = shutil.disk_usage("C:\\")
     with db._lock:
@@ -1123,6 +1207,10 @@ def run_fixed_task(task, result, timeout_s):
     return None, "انتهت مهلة المهمة بلا نتيجة"
 
 
+UPDATE_BUSY_END = "؛ لم يُحذف شيء"   # نهاية رسالة UpdateBusy في elevated_clean.ps1
+DEFERRED = "أُجّل: "
+
+
 def elevated_clean(kind, timeout_s=240):
     """Synchronous whitelisted cleanup through its fixed task (wintemp / swdist). Deletes nothing in this process."""
     e = elevated_gate(kind)
@@ -1136,6 +1224,8 @@ def elevated_clean(kind, timeout_s=240):
     r["gb"] = round(r["mb"] / 1024, 3)
     if out.get("error"):
         r["error"] = out.get("error")
+    if kind == "swdist" and not r["ok"] and str(r.get("error") or "").endswith(UPDATE_BUSY_END):   # ليس فشلًا: يُعاد لاحقًا
+        r.update(deferred=True, error=DEFERRED + r["error"])
     return r
 
 

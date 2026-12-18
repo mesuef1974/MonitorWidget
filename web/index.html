@@ -620,6 +620,7 @@ function spCtl(r, d) {
   if (res?.ok && res.dry) return `<span class="acts">يتحرّر <b>${fmtMB(res.mb || 0)}</b><button class="btn primary" data-sp="clean" data-spk="${k}"${wo && !wo.eligible ? ' data-early="1"' : ""}>${wo && !wo.eligible ? "احذف الآن" : "نظّف"}</button><button class="btn" data-sp="cancel" data-spk="${k}">إلغاء</button></span>`;
   if (res?.ok && res.started) return '<span class="tag warn">بدأ الحذف في الخلفية</span>';
   if (res?.ok) return `<span class="tag ok">تحرّر ${fmtMB(res.mb || 0)}</span>${res.skipped ? ` <span class="note">+${Q(res.skipped)} متروك</span>` : ""}${res.emptyDirs ? ` <span class="note">أُزيل ${Q(res.emptyDirs)} مجلد فارغ</span>` : ""}`;
+  if (res?.deferred) return `<span class="tag warn">${esc(res.error)}</span> <span class="note">يُعاد تلقائيًا كل 3 ساعات</span>`;
   if (res) return `<span class="tag bad">${esc(res.error || "تعذّر")}</span>`;
   const hasAuto = d.auto && r.kind in d.auto;
   return `<span class="acts"><button class="btn" data-sp="preview" data-spk="${k}">معاينة</button>${hasAuto ? `<span class="note"${d.autoGate && d.autoGate.kinds.includes(r.kind) ? ` title="يُمسح تلقائيًا فقط حين تنزل المساحة الحرة في C عن ${Q(d.autoGate.thresholdGB, "GB")} (عتبة تحذير المساحة)"` : ""}>${d.autoGate && d.autoGate.kinds.includes(r.kind) ? `تلقائي تحت ${Q(d.autoGate.thresholdGB, "GB")}` : "تلقائي"}</span>${sw(!!d.auto[r.kind], `data-sp="auto" data-spk="${k}"`, `التنظيف التلقائي: ${(d.labels || {})[r.kind] || r.kind}`)}` : '<span class="tag">يدوي</span>'}</span>`;
@@ -779,7 +780,7 @@ async function spAction(t) {
       try {
         const r = await pollJob(post("/api/space", { action: "cleanall", seen_mb: Math.round(mb) }, true), "/api/space-clean?kind=all", s => { SPALL.prog = s; redraw(); }, () => true);
         const ed = (r.parts || []).reduce((a, x) => a + (x.emptyDirs || 0), 0);
-        if (r.ok) toast(`حُرّر ${Math.round(r.mb || 0)} MB${ed ? ` · أُزيل ${nf(ed)} مجلد فارغ` : ""}`); else toast("تعذّر التنظيف: " + (r.error || "تعذّر"), true);
+        if (r.ok) toast(`حُرّر ${Math.round(r.mb || 0)} MB${ed ? ` · أُزيل ${nf(ed)} مجلد فارغ` : ""}${(r.parts || []).some(x => x.deferred) ? " · أُجّلت تنزيلات تحديث ويندوز وتُعاد تلقائيًا" : ""}`); else toast("تعذّر التنظيف: " + (r.error || "تعذّر"), true);
       } catch (e) { toast("تعذّر التنظيف: " + e.message, true); }
       SPALL.s = null; SPALL.prog = null; reload();
     }
