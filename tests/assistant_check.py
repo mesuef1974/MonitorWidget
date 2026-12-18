@@ -176,8 +176,8 @@ class Shapes(unittest.TestCase):
         self.assertNotIn("total", r)
 
     def test_cpu_alert_keeps_only_its_percent(self):
-        alert = {"name": "a", "avg": 0.99, "minutes": 10, "pct": 4.9, "ncpu": 20, "hint": ""}
-        self.assertEqual(assistant._cpu({"ncpu": 20, "alert": alert})["alert"], {"name": "a", "pct": 4.9, "minutes": 10})
+        alert = {"name": "a", "by": "Codex", "avg": 0.99, "minutes": 10, "pct": 4.9, "ncpu": 20, "hint": ""}
+        self.assertEqual(assistant._cpu({"ncpu": 20, "alert": alert})["alert"], {"name": "a", "by": "Codex", "pct": 4.9, "minutes": 10})
         self.assertIsNone(assistant._cpu({"ncpu": 20})["alert"])
 
     def test_models_carry_name_and_context_only(self):

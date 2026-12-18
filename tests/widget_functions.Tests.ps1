@@ -717,6 +717,9 @@ Describe 'حارس المعالج في الويدجت: زر «اخفض أولو�
         $d = [pscustomobject]@{ cpuAlert = [pscustomobject]@{ name = 'python.exe'; avg = 12.7; minutes = 10; canLower = $true; lowered = $false } }
         . $step
         $UI.cpuLower.Visibility | Should -Be 'Visible'; $script:cpuAlertName | Should -Be 'python.exe'; $worst | Should -Be 'warn'
+        $UI.cpuAlert.Text | Should -Not -Match 'أطلقه'
+        $d.cpuAlert | Add-Member by 'Codex'; . $step
+        $UI.cpuAlert.Text | Should -Match 'أطلقه Codex'
         $d.cpuAlert.lowered = $true; . $step
         $UI.cpuLower.Visibility | Should -Be 'Collapsed'; $UI.cpuAlert.Text | Should -Match 'أولويتها مخفّضة'
         $d.cpuAlert.lowered = $false; $d.cpuAlert.canLower = $false; . $step

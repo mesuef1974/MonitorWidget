@@ -1032,6 +1032,7 @@ function Update-Widget {
         if ($ca -and $ca.name) {
             $UI.cpuAlert.Text = ('⚠ المعالج: {0} يستهلك {1:N1} نواة منذ نحو {2}' -f $ca.name, [double]$ca.avg, (Ar-Minutes ([int]$ca.minutes))); $UI.cpuAlert.Visibility = 'Visible'
             $script:cpuAlertName = [string]$ca.name
+            if ($ca.by) { $UI.cpuAlert.Text += (' · أطلقه {0}' -f $ca.by) }
             if ($ca.lowered) { $UI.cpuAlert.Text += ' · أولويتها مخفّضة' }
             $UI.cpuLower.Visibility = if ($ca.canLower -and -not $ca.lowered) { 'Visible' } else { 'Collapsed' }
             if ($worst -eq 'ok') { $worst = 'warn' }
