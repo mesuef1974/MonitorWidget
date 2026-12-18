@@ -221,15 +221,35 @@ class Job(unittest.TestCase):
         def fake(args, timeout=30):
             calls.append(args[0])
             return ev("2099-01-01T00:00:00") if args[0] == "wevtutil" else NETSTAT
-        orig, orig_rows = pw._run, pw.native_rows
+        def down(*_a):
+            raise OSError(1722, "event log")
+
+        def slow(*_a, **_k):
+            raise pw.subprocess.TimeoutExpired("wevtutil", 30)
+        orig, orig_rows, orig_q = pw._run, pw.native_rows, pw.evtlog.query
         pw._run = fake
         pw.native_rows = lambda: list(pw.netstat_rows(NETSTAT))
         try:
+            pw.evtlog.query = lambda *a: ev("2099-01-01T00:00:00")
             self.assertEqual(pw.job(), "1 حادثة جديدة")
+            self.assertEqual(calls, [])             # لا عملية خارجية: لا wevtutil ولا netstat (البند 34)
+            pw.evtlog.query = down
+            self.assertEqual(pw.job(), "0 حادثة جديدة")
+            self.assertEqual(calls, ["wevtutil"])   # الاحتياط وحده، والحادثة نفسها لا تتكرر
+            pw._run = slow
+            self.assertIn("يُعاد", pw.job())        # مهلة الاحتياط ليست فشل مهمة
         finally:
-            pw._run, pw.native_rows = orig, orig_rows
-        self.assertEqual(calls, ["wevtutil"])   # اللقطة من جداول IP Helper لا من netstat (البند 34)
+            pw._run, pw.native_rows, pw.evtlog.query = orig, orig_rows, orig_q
         self.assertIn("docker.exe", EVENTS[0][4])
+
+    @unittest.skipUnless(sys.platform == "win32", "سجل الأحداث على ويندوز فقط")
+    def test_real_log_reads_in_process(self):
+        x = pw.evtlog.query("System", "*", 20)
+        self.assertEqual(x.count("<Event "), 20)
+        self.assertEqual(len(pw.parse_events(x)), 20)
+        self.assertEqual(pw.evtlog.query("System", "*[System[(EventID=65000)]]"), "")
+        with self.assertRaises(OSError):
+            pw.evtlog.query("No-Such-Channel", "*")
 
 
 if __name__ == "__main__":

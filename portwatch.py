@@ -22,6 +22,8 @@ import subprocess
 import threading
 import time
 
+import evtlog
+
 INTERVAL = 120
 SAMPLE_S = 10
 RING_S = 900
@@ -279,11 +281,22 @@ def _peak(ts):
     return describe_peak(s, _names() if not s["names"] else {}, ts) if s else None
 
 
+def read_events(xpath):
+    """XML أحداث سجل النظام: من wevtapi مباشرة، وwevtutil إن فشلت الواجهة."""
+    try:
+        return evtlog.query("System", xpath, 100)
+    except (OSError, AttributeError):
+        return _run(["wevtutil", "qe", "System", "/q:" + xpath, "/c:100", "/rd:true", "/f:xml"])
+
+
 def job():
     import db
     now = time.time()
     since = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(now - LOOKBACK_S))
     xp = f"*[System[(EventID=4231 or EventID=4266) and TimeCreated[@SystemTime>='{since}']]]"
-    times = parse_events(_run(["wevtutil", "qe", "System", "/q:" + xp, "/c:100", "/rd:true", "/f:xml"]))
+    try:
+        times = parse_events(read_events(xp))
+    except subprocess.TimeoutExpired:   # الجهاز مختنق؛ المرور التالي بعد دقيقتين يغطي الساعة الأخيرة كلها فلا تضيع حادثة
+        return "سجل النظام لم يجب في المهلة؛ يُعاد في المرور التالي"
     n = emit(times, now, _snapshot, db.add_event, _seen, peak=_peak)
     return f"{n} حادثة جديدة"
