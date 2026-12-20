@@ -99,6 +99,7 @@ def main():
     s.register("live", space.live_tick, 300, mode="after_finish", timeout_s=120, delay=240)
     s.register("scan_small", space.scan, 6 * 3600, timeout_s=300, delay=900)
     s.register("scan_big", space.scan_big, 24 * 3600, timeout_s=1800, delay=1800)
+    s.register("scan_big_retry", space.scan_big_retry, 900, mode="after_finish", timeout_s=1800, delay=2100)   # مسح قطعته مهلته يُعاد بعد ساعة لا بعد يوم
     s.register("idle_dirs", idledirs.scan, 7 * 24 * 3600, timeout_s=900, delay=3600)   # المجلدات الكبيرة الخاملة: عرض فقط
     s.register("auto_clean", space.auto_run, 3600, timeout_s=600, delay=1200)
     s.register("quarantine_purge", space.purge_quarantine, 3600, timeout_s=300, delay=1500)

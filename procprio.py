@@ -62,10 +62,23 @@ def restore_normal(io=True):
 _BG_BEGIN, _BG_END = 0x00010000, 0x00020000   # THREAD_MODE_BACKGROUND_BEGIN/END: معالج وإدخال/إخراج وذاكرة منخفضة للخيط وحده
 
 
+class _Throttle(ctypes.Structure):   # THREAD_POWER_THROTTLING_STATE
+    _fields_ = [("version", ctypes.c_ulong), ("control", ctypes.c_ulong), ("state", ctypes.c_ulong)]
+
+
+def _no_power_throttle(k, on):
+    """on=True: يمنع ويندوز من وضع الخيط الحالي في توفير الطاقة (EcoQoS)، وon=False يعيد القرار إليه. لا يمسّ أولوية المعالج
+    ولا القرص. يعيد True عند النجاح."""
+    k.SetThreadInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
+    t = _Throttle(1, 1 if on else 0, 0)   # EXECUTION_SPEED تحت تحكّمنا ومطفأ، أو بلا تحكّم
+    return bool(k.SetThreadInformation(k.GetCurrentThread(), 3, ctypes.byref(t), ctypes.sizeof(t)))   # ThreadPowerThrottling
+
+
 @contextlib.contextmanager
 def background_thread():
     """يشغّل كتلة في الخيط الحالي بوضع الخلفية (أولوية قرص «منخفضة جدًا» ومعالج وذاكرة منخفضة) ثم يعيده في finally،
     فمسح طويل كـ scan_big لا يزاحم القرص في عملية الخادم (زر «أعد القياس») ولا في الوكيل. يُنتج True إن دخل الوضع، ولا يرمي.
+    ويُستثنى الخيط من توفير الطاقة: قيس 20/12/2026 أنه يبطئ سرد المجلدات نحو 3.4 مرات، والمهذَّب هو القرص والأولوية لا سرعة النواة.
     الوضع للخيط نفسه فقط: لا يرثه خيط يبدأ داخله، ولا يمسّ خيوط العملية الأخرى."""
     on = False
     if os.name == "nt":
@@ -76,11 +89,17 @@ def background_thread():
             on = bool(k.SetThreadPriority(k.GetCurrentThread(), _BG_BEGIN))
         except (OSError, AttributeError):
             on = False
+        if on:
+            try:
+                _no_power_throttle(k, True)
+            except (OSError, AttributeError):
+                pass   # ويندوز أقدم من 1709: يبقى وضع الخلفية وحده
     try:
         yield on
     finally:
         if on:
             try:
                 k.SetThreadPriority(k.GetCurrentThread(), _BG_END)
+                _no_power_throttle(k, False)
             except (OSError, AttributeError):
                 pass
