@@ -61,15 +61,20 @@ import ctypes, json, sys; sys.path.insert(0, sys.argv[1]); import procprio
 k, nt = ctypes.WinDLL("kernel32"), ctypes.WinDLL("ntdll")
 k.GetCurrentThread.restype = ctypes.c_void_p; k.GetThreadPriority.argtypes = [ctypes.c_void_p]
 nt.NtQueryInformationThread.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p]
+class T(ctypes.Structure): _fields_ = [("v", ctypes.c_ulong), ("c", ctypes.c_ulong), ("s", ctypes.c_ulong)]
+k.GetThreadInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
+def eco():
+    t = T(1, 0, 0); ok = k.GetThreadInformation(k.GetCurrentThread(), 3, ctypes.byref(t), 12); return [ok, t.c, t.s]
 def io():
     v = ctypes.c_ulong(99); nt.NtQueryInformationThread(k.GetCurrentThread(), 22, ctypes.byref(v), 4, None); return v.value
 r = {"io0": io(), "prio0": k.GetThreadPriority(k.GetCurrentThread())}
 with procprio.background_thread() as on:
-    r["on"], r["io_in"] = on, io()
+    r["on"], r["io_in"], r["eco_in"] = on, io(), eco()
     with procprio.background_thread() as again:
         r["again"] = again
-    r["io_still"] = io()
+    r["io_still"], r["eco_still"] = io(), eco()
 r["io1"], r["prio1"] = io(), k.GetThreadPriority(k.GetCurrentThread())
+r["eco1"] = eco()
 print(json.dumps(r))
 """
 
@@ -83,6 +88,9 @@ class BackgroundThread(unittest.TestCase):
         self.assertTrue(r["on"]); self.assertEqual(r["io_in"], 0)          # IoPriorityVeryLow
         self.assertFalse(r["again"]); self.assertEqual(r["io_still"], 0)   # المتداخل لا ينهي وضع الخارجي
         self.assertEqual((r["io1"], r["prio1"]), (r["io0"], r["prio0"]))
+        self.assertEqual(r["eco_in"], [1, 1, 0])      # 20/12: خارج توفير الطاقة (التحكّم لنا والخنق مطفأ)
+        self.assertEqual(r["eco_still"], [1, 1, 0])   # المتداخل لا يعيده
+        self.assertEqual(r["eco1"], [1, 0, 0])        # ويعود القرار لويندوز
 
     def test_scan_big_runs_inside_it(self):
         with open(os.path.join(ROOT, "space.py"), encoding="utf-8") as f:

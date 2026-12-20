@@ -681,8 +681,9 @@ def _root_rows(ts, deadline):
             if e.stat(follow_symlinks=False).st_file_attributes & 0x400:
                 continue
             b, n = _size(e.path, deadline)
-            if b / 2**30 >= ROOT_MIN_GB:
-                rows.append((ts, "big_root_" + e.name, round(b / 2**30, 3), -1 if time.time() > deadline else n))
+            cut = time.time() > deadline
+            if cut or b / 2**30 >= ROOT_MIN_GB:   # المقطوع يُذكر ولو ظهر صفرًا، فيُحمل له آخر قياس كامل بدل أن يختفي
+                rows.append((ts, "big_root_" + e.name, round(b / 2**30, 3), -1 if cut else n))
         except OSError:
             errlog.swallowed()
     return rows
@@ -739,11 +740,41 @@ def _scan_big(budget):
     rows += _root_rows(ts, deadline)
     if rows:
         with db._lock:
-            c = _c(); c.executemany("INSERT OR REPLACE INTO dirsize VALUES(?,?,?,?)", _carry_truncated(c, rows)); c.commit()
+            c = _c()
+            rows = [r for r in _carry_truncated(c, rows) if not r[1].startswith("big_root_") or r[2] >= ROOT_MIN_GB]
+            c.executemany("INSERT OR REPLACE INTO dirsize VALUES(?,?,?,?)", rows); c.commit()
     for d in drives():
         if d["letter"] != "C":
             scan_drive(d["letter"])
     return len(rows)
+
+
+BIG_RETRY_S = 3600      # بعد ساعة من بدء مسح مقطوع
+BIG_RETRY_MAX = 4       # مسوح كبيرة في اليوم على الأكثر: الأول وثلاث إعادات
+
+
+def _big_cut(c):
+    """(وقت بدء آخر مسح كبير، هل قُطع شيء من C أو من قرص آخر بعده؟)؛ (None, False) إن لم يُمسح شيء."""
+    ts = c.execute("SELECT MAX(ts) FROM dirsize WHERE key LIKE 'big_%'").fetchone()[0]
+    if not ts:
+        return None, False
+    n = c.execute("SELECT COUNT(*) FROM dirsize WHERE ts>=? AND files=-1 AND (key LIKE 'big_%' OR key LIKE 'vol_%')", (ts,)).fetchone()[0]
+    return ts, n > 0
+
+
+def scan_big_retry():
+    """يعيد المسح الكبير الذي قطعته مهلته (19/12/2026: حِمل المعالج جوّع الوكيل 25 دقيقة فبقيت الأحجام قديمة يومًا كاملًا).
+    القرار من صفوف dirsize وحدها، فلا حالة تضيع بإعادة تشغيل الوكيل. يعيد نصًا حين يمسح، وNone حين لا عمل."""
+    now = time.time()
+    with db._lock:
+        c = _c()
+        ts, cut = _big_cut(c)
+        if not cut or now - ts < BIG_RETRY_S:
+            return None
+        n = c.execute("SELECT COUNT(DISTINCT ts) FROM dirsize WHERE key LIKE 'big_%' AND ts>?", (now - 86400,)).fetchone()[0]
+    if n >= BIG_RETRY_MAX:
+        return None
+    return "إعادة مسح مقطوع: " + scan_big()
 
 
 def scan_if_due(hours=6):
